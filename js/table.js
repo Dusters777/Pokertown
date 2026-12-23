@@ -27,7 +27,7 @@ function feltTexture(fa, fb, portrait, L){
     x.fillStyle = '#184737'; x.beginPath(); x.arc(X, Y, 9, 0, 7); x.fill(); x.strokeStyle = gold(.75); x.lineWidth = 3; x.stroke(); if (k === 13){ x.fillStyle = gold(.9); x.beginPath(); x.arc(X, Y, 5, 0, 7); x.fill(); } });
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = gold(.60);
   const ty = L.textZ * K, big = portrait ? 74 : 82; x.font = `${big}px "League Gothic"`; x.letterSpacing = '10px'; x.fillText('THE NO LIMIT', 5, ty);
-  x.letterSpacing = '1px'; x.font = `500 ${portrait ? 19 : 20}px "Libre Franklin"`; x.fillStyle = gold(.55); x.fillText('Overnight to Pokertown', 0, ty + big * .62);
+  x.letterSpacing = '6px'; x.font = `${portrait ? 40 : 44}px "League Gothic"`; x.fillStyle = gold(.60); x.fillText('POKER TRAIN', 3, ty + big * .78);
   return tex(c);
 }
 

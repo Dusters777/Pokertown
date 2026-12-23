@@ -1,4 +1,4 @@
-# The No Limit: Overnight to Pokertown
+# The No Limit Poker Train
 
 No Limit Texas Hold'em in the club car of a night train. Six passengers sit across from you, the lamp sways, and the country slides past the windows from sunset to sunrise.
 

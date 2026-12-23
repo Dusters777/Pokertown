@@ -13,8 +13,9 @@ export async function loadMoves(){
   index = j; data = new Int16Array(b);
 }
 
-// long idles are cycled at random; the short ones are one-off gestures
-const IDLES = ['neutral', 'neutral2', 'relaxed', 'waiting', 'breathe'];
+// Long idles are cycled at random; the short ones are one-off gestures. The library's 'relaxed' and 'waiting'
+// loops are left out on purpose: they fidget several times as much as these and pull the eye off the cards.
+const IDLES = ['neutral', 'breathe', 'neutral2'];
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 function sampleQuat(track, f, n, out){
@@ -52,7 +53,7 @@ export class Person {
   lookAt(world){ this.lookTarget = world; }
 
   update(dt){
-    const C = this.cur; C.f += dt * index.fps;
+    const C = this.cur; C.f += dt * index.fps * (this.busy ? 1 : .93);      // idles play a little slow, for calm
     if (this.prev){ this.prev.f = Math.min(this.prev.f + dt * index.fps, this.prev.clip.n - 1); this.mix = Math.min(1, this.mix + dt / 0.9); if (this.mix === 1) this.prev = null; }
     if (C.f >= C.clip.n - 1 - 0.9 * index.fps && !this.prev){
       const pool = IDLES.filter(n => n !== C.name && this.has(n)); this.start(pool[Math.floor(Math.random() * pool.length)], Math.random() * 3);
@@ -85,7 +86,7 @@ Object.assign(Person.prototype, {
     // eyes and head follow the action
     if (this.lookTarget && B.Head){
       B.Head.getWorldPosition(_s); _d.copy(this.lookTarget).sub(_s); this.root.getWorldQuaternion(_pq); _d.applyQuaternion(_pq.invert());
-      const yaw = Math.max(-1.0, Math.min(1.0, Math.atan2(_d.x, _d.z))), pitch = Math.max(-.35, Math.min(.5, -Math.atan2(_d.y, Math.hypot(_d.x, _d.z)))), L = this.look, k = 1 - Math.exp(-dt * 2.6), w = this.busy ? .35 : .8;
+      const yaw = Math.max(-.8, Math.min(.8, Math.atan2(_d.x, _d.z))), pitch = Math.max(-.35, Math.min(.5, -Math.atan2(_d.y, Math.hypot(_d.x, _d.z)))), L = this.look, k = 1 - Math.exp(-dt * 1.5), w = this.busy ? .3 : .55;
       L.yaw += (yaw * w - L.yaw) * k; L.pitch += ((pitch - .12) * w * .8 - L.pitch) * k;
       this.root.getWorldQuaternion(_pq); const right = _x.set(1, 0, 0).applyQuaternion(_pq).clone();
       for (const [n, f] of [['Neck', .4], ['Head', .6]]){ const b = B[n]; if (!b) continue; turnWorld(b, _q.setFromAxisAngle(UP, L.yaw * f)); turnWorld(b, _q.setFromAxisAngle(right, L.pitch * f)); }

@@ -57,8 +57,8 @@ let seats = [];
 function setLayout(){
   const m = PORTRAIT() ? 'p' : 'l'; if (m === mode) return false; mode = m; const p = m === 'p';
   Object.assign(L, p
-    ? {textZ: -.27, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
-    : {textZ: -.265, boardZ: -.035, boardS: 2.25, boardGap: .150, pot: V3(0, 0, .175), deck: V3(.53, 0, .13), muck: V3(-.53, 0, .13), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
+    ? {textZ: -.29, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
+    : {textZ: -.315, boardZ: -.035, boardS: 2.25, boardGap: .150, pot: V3(0, 0, .175), deck: V3(.53, 0, .13), muck: V3(-.53, 0, .13), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
   const {A, B} = tableSize(p);
   seats = SEATS[m].map(d => { const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); const P = V3(A * c, 0, B * s), n = V3(-c / A, 0, -s / B).normalize(), ctr = P.clone().negate().normalize(); n.lerp(ctr, .45).normalize(); return {P, n, r: V3(-n.z, 0, n.x), yaw: Math.atan2(-n.x, -n.z)}; });
   if (tableGroup){ scene.remove(tableGroup); tableGroup.traverse(o => o.geometry?.dispose()); }
@@ -164,7 +164,7 @@ for (let i = 0; i < NUM_SEATS; i++){
 }
 const potTag = document.createElement('div'); potTag.className = 'tag pot'; labelBox.appendChild(potTag);
 export const UI = {
-  turnTimer(i, ms){ plates[i].style.setProperty('--t', ms + 'ms'); if (i === 0){ sfx.turn(); return; } const p = people[i]; if (p && Math.random() < .55 && !p.busy) p.gesture(p.habit); },
+  turnTimer(i, ms){ plates[i].style.setProperty('--t', ms + 'ms'); if (i === 0){ sfx.turn(); return; } const p = people[i]; if (p && Math.random() < .2 && !p.busy) p.gesture(p.habit); },
   arrive(){ sfx.horn(); },
 };
 const qFrom = (pitch, yaw, roll) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
@@ -192,7 +192,7 @@ export function render(){
   drawHud(); if (!cardObjs.size) return;
   // cards
   const want = new Map(), key = c => c.r + '-' + c.s; let muck = 0;
-  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, sc: L.boardS}); });
+  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, flat: true, sc: L.boardS}); });
   G.players.forEach((p, i) => p.hand.forEach((c, k) => {
     if (p.folded){ want.set(key(c), {pos: L.muck.clone().add(V3((hash(c.r * 7 + c.s) - .5) * .05, FELT_Y + CARD_T * (.6 + muck++ * 1.2), (hash(c.r * 3 + c.s) - .5) * .04)), q: qFrom(0, (hash(c.r + c.s * 13) - .5) * 1.3, Math.PI), sc: L.oppS}); return; }
     const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(mode === 'p' ? .5 : .80, (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
@@ -200,7 +200,7 @@ export function render(){
   }));
   cardObjs.forEach((g, k) => { const w = want.get(k), u = g.userData; if (!w){ g.visible = false; return; }
     if (!g.visible || u.handNo !== G.handNo){ g.visible = true; u.handNo = G.handNo; u.base.copy(L.deck).setY(FELT_Y + .03); g.position.copy(u.base); g.quaternion.copy(qFrom(0, .2, Math.PI)); g.scale.setScalar(L.oppS); sfx.card(); }
-    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(w.dim ? .34 : .86); u.faceMat.emissiveIntensity = w.dim ? 0 : .03; });
+    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(w.dim ? .2 : w.flat ? .47 : .72); });
   // chips
   const stacks = []; G.players.forEach((p, i) => { const s = seats[i]; if (p.chips > 0) stacks.push({id: 's' + i, seed: i + 1, amount: p.chips, pos: stackPos(i), right: s.r, out: s.n, perRow: i === 0 ? 3 : 2, maxH: 11, maxCols: 6, scale: L.chipS}); if (p.bet > 0) stacks.push({id: 'b' + i, seed: i + 40, amount: p.bet, pos: betPos(i), right: s.r, out: s.n, perRow: 3, maxH: 9, maxCols: 4, scale: L.chipS}); });
   if (pile > 0) stacks.push({id: 'pot', seed: 99, amount: pile, pos: L.pot, right: V3(1, 0, 0), out: V3(0, 0, 1), perRow: 5, maxH: 8, maxCols: 9, scale: L.chipS}); layoutChips(stacks, FELT_Y);
