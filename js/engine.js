@@ -1,5 +1,6 @@
 /* The poker engine. The rules, the shuffle, the betting, the side pots and the way the
-   opponents think are exactly the original Pokertown code; only names and wording changed.
+   opponents think come from the original Pokertown code. Since then the opponents have learned to
+   call and re-raise all-ins (aiFaceAllIn) and to bluff a little more.
    Everything you see is drawn by the other files, which this one calls through render(). */
 import { $, fmt, log, showBanner, hideBanner, render, UI, flyChips } from './main.js';
 import { CAST } from './cast.js';
@@ -152,7 +153,7 @@ function makeBot(){
     // personality
     tight: 0.8 + Math.random() * 0.45,     // >1 plays fewer hands
     aggr: 0.25 + Math.random() * 0.6,      // chance to raise instead of call
-    bluff: 0.06 + Math.random() * 0.12,   // how often this bot bluffs
+    bluff: 0.10 + Math.random() * 0.16,   // how often this bot bluffs
   };
 }
 
@@ -179,6 +180,7 @@ function initPlayers(){
   G.players.forEach(resetPlayerForHand);
 }
 function resetPlayerForHand(p){
+  p.shoves = (p.shoves || 0) * 0.85;            // the table slowly forgets who has been pushing all in
   p.hand = []; p.bet = 0; p.total = 0; p.folded = false; p.allIn = false;
   p.acted = false; p.lastAction = ''; p.bluffing = false; p.winner = false; p.bestCards = null; p.handLabel = '';
   p.inHand = p.chips > 0;
@@ -235,7 +237,7 @@ function doAction(p, action, raiseTo){
     // a raise re-opens the action for everyone else
     G.players.forEach(o => { if (o !== p && o.inHand && !o.folded && !o.allIn) o.acted = false; });
     p.lastAction = p.allIn ? 'ALL IN' : (wasBet ? 'BET ' : 'RAISE ') + fmt(p.bet);
-    if (p.allIn) p.lastAction = 'ALL IN';
+    if (p.allIn){ p.lastAction = 'ALL IN'; p.shoves = (p.shoves || 0) + 1; }
     log(`<b>${p.name}</b> ${p.allIn ? 'goes ALL IN' : wasBet ? 'bets' : 'raises to'} ${fmt(p.bet)}`);
   }
   render();
@@ -245,9 +247,26 @@ function doAction(p, action, raiseTo){
    AI BRAIN
    --------------------------------------------------------------------- */
 function roundTo10(x){ return Math.max(10, Math.round(x / 10) * 10); }
+/* Facing an all-in, or a bet worth nearly half the stack. The question is no longer "can I beat the whole
+   table?" but "am I ahead of the player who pushed, and is the price right?" */
+const NERVE = 0.030;         // raise this to be called more often, lower it for more folds
+function aiFaceAllIn(p, toCall, pot){
+  const cost = Math.min(toCall, p.chips), pusher = G.players.reduce((a, o) => o !== p && o.inHand && !o.folded && (!a || o.bet > a.bet) ? o : a, null);
+  const committed = live().filter(o => o !== p && (o.allIn || o.bet >= G.currentBet)).length;     // only the players really in for it
+  const eq = estimateEquity(p.hand, G.board, Math.max(1, Math.min(4, committed)), 320), price = cost / (pot + cost);
+  const behind = Math.max(0, live().length - 1 - committed);                                       // players who could still wake up with a hand
+  // people get suspicious of somebody who pushes all the time
+  const suspicion = Math.min(0.06, 0.02 * Math.max(0, (pusher && pusher.shoves || 0) - 1));
+  const feel = eq - price * (committed > 1 ? 0.92 : 1) + NERVE - 0.05 * (G.board.length ? 1.5 : 1) + suspicion - (p.tight - 1) * 0.10 - 0.021 * behind + (Math.random() - 0.5) * 0.10;
+  const canCover = p.chips > toCall, r = Math.random();
+  if (feel > 0.02 && r < 0.42 + feel * 3.6) return canCover && Math.random() < 0.65 ? ['allin'] : ['call'];
+  if (Math.random() < p.bluff * 0.36 / (Math.max(1, committed) + 0.3 * behind)){ p.bluffing = true; return ['allin']; }    // no hand, all heart
+  return ['fold'];
+}
 function aiDecide(p){
   const toCall = G.currentBet - p.bet;
   const pot = potTotal();
+  if (toCall > 0 && toCall >= p.chips * 0.45) return aiFaceAllIn(p, toCall, pot);
   const opps = live().length - 1;
   const simOpps = Math.max(1, Math.min(opps, 4));
   const eq = estimateEquity(p.hand, G.board, simOpps, G.board.length ? 260 : 220);
@@ -272,11 +291,15 @@ function aiDecide(p){
 
   // Bluffing: more likely with fewer opponents (more fold equity) and with a draw (semi-bluff)
   const draw = G.board.length >= 3 && G.board.length < 5 && hasDraw(p.hand, G.board);
-  const bluffChance = p.bluff * (opps <= 1 ? 2.2 : opps === 2 ? 1.5 : opps >= 4 ? 0.5 : 1) * (draw ? 2.5 : 1);
+  const bluffChance = p.bluff * (opps <= 1 ? 2.2 : opps === 2 ? 1.5 : opps >= 4 ? 0.6 : 1) * (draw ? 2.5 : 1);
 
   if (toCall === 0){
     if (strength > 1.55 && r < 0.45 + p.aggr * 0.5) return decideRaise(raiseAmount(0.45 + Math.random() * 0.55));
-    if (r < bluffChance){ p.bluffing = true; return decideRaise(raiseAmount(0.5 + Math.random() * 0.5)); }
+    if (r < bluffChance || (p.bluffing && r < 0.4)){          // start a bluff, or keep telling the story
+      p.bluffing = true;
+      if (Math.random() < 0.05) return ['allin'];             // now and then, the big one
+      return decideRaise(raiseAmount(0.5 + Math.random() * 0.5));
+    }
     return ['check'];
   }
 

@@ -192,7 +192,7 @@ export function render(){
   drawHud(); if (!cardObjs.size) return;
   // cards
   const want = new Map(), key = c => c.r + '-' + c.s; let muck = 0;
-  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, flat: true, sc: L.boardS}); });
+  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, sc: L.boardS}); });
   G.players.forEach((p, i) => p.hand.forEach((c, k) => {
     if (p.folded){ want.set(key(c), {pos: L.muck.clone().add(V3((hash(c.r * 7 + c.s) - .5) * .05, FELT_Y + CARD_T * (.6 + muck++ * 1.2), (hash(c.r * 3 + c.s) - .5) * .04)), q: qFrom(0, (hash(c.r + c.s * 13) - .5) * 1.3, Math.PI), sc: L.oppS}); return; }
     const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(mode === 'p' ? .5 : .80, (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
@@ -200,7 +200,7 @@ export function render(){
   }));
   cardObjs.forEach((g, k) => { const w = want.get(k), u = g.userData; if (!w){ g.visible = false; return; }
     if (!g.visible || u.handNo !== G.handNo){ g.visible = true; u.handNo = G.handNo; u.base.copy(L.deck).setY(FELT_Y + .03); g.position.copy(u.base); g.quaternion.copy(qFrom(0, .2, Math.PI)); g.scale.setScalar(L.oppS); sfx.card(); }
-    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(w.dim ? .2 : w.flat ? .47 : .72); });
+    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(w.dim ? .22 : .62); });
   // chips
   const stacks = []; G.players.forEach((p, i) => { const s = seats[i]; if (p.chips > 0) stacks.push({id: 's' + i, seed: i + 1, amount: p.chips, pos: stackPos(i), right: s.r, out: s.n, perRow: i === 0 ? 3 : 2, maxH: 11, maxCols: 6, scale: L.chipS}); if (p.bet > 0) stacks.push({id: 'b' + i, seed: i + 40, amount: p.bet, pos: betPos(i), right: s.r, out: s.n, perRow: 3, maxH: 9, maxCols: 4, scale: L.chipS}); });
   if (pile > 0) stacks.push({id: 'pot', seed: 99, amount: pile, pos: L.pot, right: V3(1, 0, 0), out: V3(0, 0, 1), perRow: 5, maxH: 8, maxCols: 9, scale: L.chipS}); layoutChips(stacks, FELT_Y);

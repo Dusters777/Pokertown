@@ -20,7 +20,9 @@ Keyboard: `F` fold, `C` check or call, `R` bet or raise.
 
 ## The poker
 
-The engine is the original Pokertown one: crypto-secure shuffle, opponents that bluff and think for 3 to 5 seconds, rotating blinds that rise every 20 hands, side pots and re-buys. Only names and wording changed. The original neon version is still here as [`classic.html`](classic.html).
+The rules are the original Pokertown engine: crypto-secure shuffle, opponents that bluff and think for 3 to 5 seconds, rotating blinds that rise every 20 hands, side pots and re-buys.
+
+The opponents have since learned to stand up to an all-in. At a full table somebody calls yours about two times in three, often by pushing all in too, and now and then with nothing at all. They also get suspicious if you do it constantly. Raise `NERVE` in `js/engine.js` to be called more, lower it for more folds. The original neon version is still here as [`classic.html`](classic.html).
 
 ## Files
 

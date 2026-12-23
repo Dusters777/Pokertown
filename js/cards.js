@@ -57,8 +57,8 @@ export function buildCards(scene){
   const stock = {roughness: .62, clearcoat: .12, clearcoatRoughness: .45, envMapIntensity: .45};
   const bt = tex(backCanvas()); backMat = new THREE.MeshPhysicalMaterial({map: bt, ...stock}); edgeMat = new THREE.MeshStandardMaterial({color: 0xe9e4d6, roughness: .8, side: THREE.DoubleSide});
   for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++){
-    // faces are dead matt: no shine, so the lamp can never wash out a rank
-    const t = tex(faceCanvas({r, s})), faceMat = new THREE.MeshLambertMaterial({map: t}), g = new THREE.Group();
+    // faces ignore the lamp altogether: every card is the same even white, so no light can ever wash out a rank
+    const t = tex(faceCanvas({r, s})), faceMat = new THREE.MeshBasicMaterial({map: t}), g = new THREE.Group();
     const f = new THREE.Mesh(geo.face, faceMat), b = new THREE.Mesh(geo.back, backMat), e = new THREE.Mesh(geo.edge, edgeMat); for (const m of [f, b, e]){ m.castShadow = m !== e; m.receiveShadow = true; g.add(m); }
     g.visible = false; g.userData = {faceMat, base: new THREE.Vector3(), tPos: new THREE.Vector3(), tQuat: new THREE.Quaternion(), tScale: 1, handNo: -1}; scene.add(g); cardObjs.set(r + '-' + s, g);
   }
