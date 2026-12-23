@@ -16,19 +16,33 @@ function rr(x, X, Y, w, h, r){ x.beginPath(); x.roundRect(X, Y, w, h, r); }
 let court = null;
 export async function loadCourts(){ court = new Image(); court.crossOrigin = 'anonymous'; court.src = ASSETS + 'cards/courts.webp'; await court.decode(); }
 
-export function faceCanvas(card){
-  const [c, x] = cnv(W, H), red = card.s === 1 || card.s === 2, col = red ? RED : INK, rank = RANK[card.r] || String(card.r);
-  x.fillStyle = '#f6f3ea'; x.fillRect(0, 0, W, H);
-  x.globalAlpha = .05; x.fillStyle = '#000'; for (let k = 0; k < H; k += 4) x.fillRect(0, k, W, 1); for (let k = 0; k < W; k += 4) x.fillRect(k, 0, 1, H); x.globalAlpha = 1;   // linen finish
-  x.fillStyle = col;
-  // low-vision "jumbo" cards: a very large rank in the corner, one big suit or the court figure beside it
-  if (card.r > 10 && card.r < 14){
-    x.save(); rr(x, 150, 26, W - 172, H - 52, 10); x.clip(); x.fillStyle = '#fbf9f2'; x.fillRect(0, 0, W, H); const k = (H - 52) / 270; x.drawImage(court, (card.r - 11) * 300 + 70, card.s * 486 + 1, 230, 268, 146, 26, 230 * k * .92, 268 * k); x.restore();
+/* The card designs you can choose between in the game. inks: spade, heart, diamond, club. */
+export const STYLES = [
+  {id: 'classic',   name: 'Classic white', paper: '#f6f3ea', inks: [INK, RED, RED, INK], court: true, edge: 0xb9b4a6},
+  {id: 'parchment', name: 'Parchment',     paper: '#d8bf8e', inks: ['#1d130a', '#8f0f12', '#8f0f12', '#1d130a'], court: true, edge: 0x9a8455},
+  {id: 'midnight',  name: 'Midnight',      paper: '#10161b', inks: ['#fff6df', '#ff7a66', '#ff7a66', '#fff6df'], frame: '#c99f55', edge: 0x2a2620},
+  {id: 'bold',      name: 'Four colors',   paper: '#f6f3ea', inks: ['#111111', '#c40f1b', '#0b56b8', '#0b7a3b'], huge: true, edge: 0xb9b4a6},
+];
+export let style = STYLES[0];
+export function faceCanvas(card, st = style){
+  const [c, x] = cnv(W, H), col = st.inks[card.s], rank = RANK[card.r] || String(card.r);
+  x.fillStyle = st.paper; x.fillRect(0, 0, W, H); x.fillStyle = col;
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  const letter = (cx, y, size, squeeze) => { x.font = `${size}px "League Gothic"`; x.save(); x.translate(cx, 0); if (rank === '10'){ x.letterSpacing = `${-size * .03}px`; x.scale(squeeze, 1); } x.fillText(rank, 0, y); x.restore(); };
+  if (st.huge){ letter(W / 2, 318, 400, .86); suitPath(x, card.s, W / 2, 432, 170); return c; }      // nothing but a giant rank and its suit
+  if (st.court && card.r > 10 && card.r < 14){      // the court figure beside the rank
+    x.save(); rr(x, 150, 26, W - 172, H - 52, 10); x.clip(); x.fillStyle = '#fbf9f2'; x.fillRect(0, 0, W, H); const k = (H - 52) / 270; x.drawImage(court, (card.r - 11) * 300 + 70, card.s * 486 + 1, 230, 268, 146, 26, 230 * k * .92, 268 * k);
+    if (st.id === 'parchment'){ x.globalCompositeOperation = 'multiply'; x.fillStyle = st.paper; x.fillRect(0, 0, W, H); } x.restore();
     rr(x, 150, 26, W - 172, H - 52, 10); x.strokeStyle = '#2b3f66'; x.lineWidth = 3; x.stroke(); x.fillStyle = col;
   } else suitPath(x, card.s, W - 128, H - 148, 208);
-  x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = '262px "League Gothic"'; const cx = 82; x.save(); x.translate(cx, 0); if (rank === '10'){ x.letterSpacing = '-8px'; x.scale(.80, 1); x.fillText(rank, 2, 216); } else x.fillText(rank, 0, 216); x.restore();
-  suitPath(x, card.s, cx, 290, 100);
+  letter(82, 216, 262, .80); suitPath(x, card.s, 82, 290, 100);
+  if (st.frame){ rr(x, 9, 9, W - 18, H - 18, 26); x.strokeStyle = st.frame; x.lineWidth = 7; x.stroke(); }
   return c;
+}
+export function setCardStyle(id){
+  style = STYLES.find(s => s.id === id) || STYLES[0]; imgs.clear(); if (!cardObjs.size) return;
+  edgeMat.color.setHex(style.edge);
+  cardObjs.forEach((g, key) => { const [r, s] = key.split('-').map(Number), m = g.userData.faceMat.map; m.image.getContext('2d').drawImage(faceCanvas({r, s}), 0, 0); m.needsUpdate = true; });
 }
 function backCanvas(){
   const [c, x] = cnv(W, H); x.fillStyle = '#f3efe4'; x.fillRect(0, 0, W, H); x.save(); rr(x, 20, 20, W - 40, H - 40, 12); x.clip(); x.fillStyle = '#611a1e'; x.fillRect(0, 0, W, H);
@@ -55,7 +69,7 @@ let geo, backMat, edgeMat;
 export function buildCards(scene){
   geo = cardGeometry();
   const stock = {roughness: .62, clearcoat: .12, clearcoatRoughness: .45, envMapIntensity: .45};
-  const bt = tex(backCanvas()); backMat = new THREE.MeshPhysicalMaterial({map: bt, ...stock}); edgeMat = new THREE.MeshStandardMaterial({color: 0xe9e4d6, roughness: .8, side: THREE.DoubleSide});
+  const bt = tex(backCanvas()); backMat = new THREE.MeshPhysicalMaterial({map: bt, ...stock}); edgeMat = new THREE.MeshStandardMaterial({color: style.edge, roughness: .8, side: THREE.DoubleSide});
   for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++){
     // faces ignore the lamp altogether: every card is the same even white, so no light can ever wash out a rank
     const t = tex(faceCanvas({r, s})), faceMat = new THREE.MeshBasicMaterial({map: t}), g = new THREE.Group();

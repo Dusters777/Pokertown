@@ -127,4 +127,5 @@ function dress(gltf){
     if (m.map) m.map.anisotropy = 8; });
   return gltf;
 }
-export function loadPerson(file){ if (!cache.has(file)) cache.set(file, loader.loadAsync(BASE + file + '.glb').then(dress)); return cache.get(file); }
+export function loadPerson(file){ if (!cache.has(file)) cache.set(file, loader.loadAsync(BASE + file + '.glb').then(dress).then(g => { if (file === 'Male_Adult_03') g.scene.traverse(o => { if (o.isMesh && o.material.name === 'opacity') o.visible = false; }); return g; }));      // his painted hair looks better without the loose strands
+  return cache.get(file); }

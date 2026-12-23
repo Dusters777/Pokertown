@@ -11,7 +11,7 @@ export const feltSize = s => ({a: s.A - RAIL - RING, b: s.B - RAIL - RING});
 function feltTexture(fa, fb, portrait, L){
   const K = 820, W = Math.round(fa * 2 * K), H = Math.round(fb * 2 * K), [c, x] = cnv(W, H);
   const g = x.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, Math.max(W, H) * .56);
-  g.addColorStop(0, '#1f5a45'); g.addColorStop(.6, '#1a4c3b'); g.addColorStop(1, '#123829'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  g.addColorStop(0, '#1a4e3c'); g.addColorStop(.7, '#194b3a'); g.addColorStop(1, '#153f31'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   // years of play: soft pale rubs where cards and sleeves go
   x.globalCompositeOperation = 'soft-light';
   for (let k = 0; k < 46; k++){ const X = hash(k) * W, Y = hash(k + 50) * H, R = (60 + hash(k + 90) * 220); const q = x.createRadialGradient(X, Y, 0, X, Y, R); q.addColorStop(0, k % 3 ? 'rgba(255,255,230,.10)' : 'rgba(0,0,0,.14)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(X - R, Y - R, 2 * R, 2 * R); }
