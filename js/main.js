@@ -11,13 +11,13 @@ import { stationName, legAt } from './route.js';
 import { env, hash } from './util.js';
 import { loadTextures, loadRoom, chairGeometry, buildChair, buildLamp } from './room.js';
 import { buildTable, tableSize, feltSize, FELT_Y, RAIL_Y } from './table.js';
-import { buildCards, buildDeck, loadCourts, cardObjs, cardImage, faceCanvas, STYLES, setCardStyle, CARD_W, CARD_T } from './cards.js';
+import { buildCards, buildDeck, loadCourts, cardObjs, cardImage, faceCanvas, STYLES, setCardStyle, CARD_W, CARD_H, CARD_T } from './cards.js';
 import { buildChips, layoutChips, resetChips, chipMeshes, chipGeo, breakdown, CHIP_H } from './chips.js';
 import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
-const EDITION = 6;      // shown on the start screen, so you can tell which version you have loaded
+const EDITION = 7;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -58,14 +58,15 @@ let seats = [];
 function setLayout(){
   const m = PORTRAIT() ? 'p' : 'l'; if (m === mode) return false; mode = m; const p = m === 'p';
   Object.assign(L, p
-    ? {textZ: -.29, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
-    : {textZ: -.345, boardZ: -.035, boardS: 2.75, boardGap: .180, pot: V3(0, 0, .19), deck: V3(.60, 0, .16), muck: V3(-.60, 0, .16), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
+    ? {textZ: -.31, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
+    : {textZ: -.385, boardZ: .005, boardS: 2.25, boardGap: .149, pot: V3(0, 0, .20), deck: V3(.60, 0, .16), muck: V3(-.60, 0, .16), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
   const {A, B} = tableSize(p);
   seats = SEATS[m].map(d => { const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); const P = V3(A * c, 0, B * s), n = V3(-c / A, 0, -s / B).normalize(), ctr = P.clone().negate().normalize(); n.lerp(ctr, .45).normalize(); return {P, n, r: V3(-n.z, 0, n.x), yaw: Math.atan2(-n.x, -n.z)}; });
   if (tableGroup){ scene.remove(tableGroup); tableGroup.traverse(o => o.geometry?.dispose()); }
   tableGroup = buildTable(p, L, T); scene.add(tableGroup);
   car.rotation.y = p ? Math.PI / 2 : 0; car.position.set(0, 0, p ? -.9 : 0); room.parts.S2.visible = p; setRoof(); scenery.sides[1].visible = p;
   outside.position.set(p ? -3 : .6, 1.9, p ? -.6 : -3);
+  placeRail();
   if (deck) deck.position.copy(L.deck).setY(FELT_Y);
   chairs.forEach((c, i) => placeSeat(c, i)); people.forEach((q, i) => q && placePerson(q.root, i));
   resetChips(); return true;
@@ -73,8 +74,16 @@ function setLayout(){
 function setRoof(){ const p = mode === 'p', up = !p || !started; room.parts.roof.visible = up; room.parts.roofNear.visible = p && !started; lamp.traverse(o => { if (o.isMesh) o.visible = up; o.castShadow = false; }); }
 const at = (i, inward, side = 0, y = FELT_Y) => { const s = seats[i]; return s.P.clone().addScaledVector(s.n, inward).addScaledVector(s.r, side).setY(y); };
 const stackPos = i => i === 0 ? L.stack0.clone() : at(i, .275, mode === 'p' ? .175 : .165);
-const betPos = i => i === 0 ? L.bet0.clone() : at(i, mode === 'p' ? .43 : .485);
+const betPos = i => i === 0 ? L.bet0.clone() : mode === 'p' ? at(i, .43).add(V3(0, 0, i === 2 || i === 5 ? -.12 : i === 1 || i === 6 ? .10 : 0)) : at(i, .485);      // on a tall screen, bets step aside so they never cover the community cards
 const buttonPos = i => i === 0 ? L.btn0.clone() : at(i, .285, mode === 'p' ? -.17 : -.145);
+const tilt = () => mode === 'p' ? .5 : .80, boardY = () => FELT_Y + .010 + CARD_H * L.boardS / 2 * Math.sin(tilt());      // how far your cards and the community cards lean back
+let rail = null;
+function placeRail(){      // a brass lip in front, a walnut rest behind
+  if (rail) scene.remove(rail); rail = new THREE.Group(); const w = L.boardGap * 5 + .012, h = CARD_H * L.boardS, a = tilt();
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(w, .013, .007), T.brass); lip.position.set(0, FELT_Y + .0065, L.boardZ + h / 2 * Math.cos(a) + .006); const base = new THREE.Mesh(new THREE.BoxGeometry(w, .006, h * .62), T.brass); base.position.set(0, FELT_Y + .003, L.boardZ + h / 2 * Math.cos(a) - h * .29);
+  const rest = new THREE.Mesh(new THREE.BoxGeometry(w, .006, h * .80), new THREE.MeshStandardMaterial({map: T.walnut, roughness: .5})); rest.position.set(0, FELT_Y + .010 + h * .40 * Math.sin(a) - .006 * Math.cos(a), L.boardZ + h / 2 * Math.cos(a) - h * .40 * Math.cos(a) - .006 * Math.sin(a)); rest.rotation.x = a;
+  for (const m of [lip, base, rest]){ m.castShadow = m.receiveShadow = true; rail.add(m); } scene.add(rail);
+}
 const holePos = (i, k) => i === 0 ? V3((k - .5) * L.holeGap, FELT_Y + .072 * L.holeS / 1.95, L.holeZ) : at(i, .315, (k - .5) * (CARD_W * L.oppS + .006), FELT_Y + CARD_T);
 function placeSeat(c, i){ const s = seats[i + 1]; c.position.copy(s.P).addScaledVector(s.n, -.20); c.rotation.y = Math.atan2(s.n.x, s.n.z); }
 function placePerson(o, i){ const s = seats[i], c = CAST[seated[i]]; o.position.y = 0; o.position.copy(s.P).addScaledVector(s.n, -.165).setY(c?.sex === 'm' ? -.034 : -.012); o.rotation.y = Math.atan2(s.n.x, s.n.z); }
@@ -197,10 +206,11 @@ export function render(){
   drawHud(); if (!cardObjs.size) return;
   // cards
   const want = new Map(), key = c => c.r + '-' + c.s; let muck = 0;
-  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, sc: L.boardS}); });
+  // the community cards stand in a rail, tilted toward you exactly like your own two and drawn at the same brightness
+  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, boardY() + (win ? .020 : 0), L.boardZ), q: qFrom(tilt(), 0, 0), dim: winSet.size && !win, sc: L.boardS}); });
   G.players.forEach((p, i) => p.hand.forEach((c, k) => {
     if (p.folded){ want.set(key(c), {pos: L.muck.clone().add(V3((hash(c.r * 7 + c.s) - .5) * .05, FELT_Y + CARD_T * (.6 + muck++ * 1.2), (hash(c.r * 3 + c.s) - .5) * .04)), q: qFrom(0, (hash(c.r + c.s * 13) - .5) * 1.3, Math.PI), sc: L.oppS}); return; }
-    const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(mode === 'p' ? .5 : .80, (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
+    const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(tilt(), (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
     const up = G.showdown || G.revealAll; if (win) pos.y += .012; want.set(key(c), {pos, q: qFrom(0, seats[i].yaw + (k - .5) * -.10, up ? 0 : Math.PI), dim: winSet.size && !win, sc: L.oppS});
   }));
   cardObjs.forEach((g, k) => { const w = want.get(k), u = g.userData; if (!w){ g.visible = false; return; }
@@ -261,7 +271,7 @@ function step(dt, draw = true){
 }
 /* If the machine can't hold a smooth picture, trade sharpness first, then shadows and glow. */
 let slow = 0, frames = 0;
-function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 40 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 45 && quality.level < 4){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.15); if (quality.level === 2) quality.dpr = Math.min(quality.dpr, .9); if (quality.level === 3){ lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } if (quality.level === 4) quality.dpr = .75; frame(); } }
+function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 40 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 45 && quality.level < 3){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.15); if (quality.level === 2) quality.dpr = Math.min(quality.dpr, 1); if (quality.level === 3){ lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } frame(); } }
 function loop(){ const d = clock.getDelta(); step(Math.min(.05, d)); watch(d); requestAnimationFrame(loop); }
 
 /* =====================================================================  CONTROLS  */
