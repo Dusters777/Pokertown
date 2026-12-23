@@ -17,7 +17,7 @@ import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
-const EDITION = 8;      // shown on the start screen, so you can tell which version you have loaded
+const EDITION = 9;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -126,7 +126,7 @@ const film = new ShaderPass({uniforms: {tDiffuse: {value: null}, uT: {value: 0},
   void main(){ vec3 c=texture2D(tDiffuse,v).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(c,c*vec3(.93,1.0,1.06)+vec3(.0,.004,.010),(1.-smoothstep(0.,.35,l))*.6); c=mix(vec3(l),c,1.06); vec2 q=v-.5; c*=1.-dot(q,q)*.62; c+=(h(v+fract(uT))-.5)*.030*(1.-l*.6); gl_FragColor=vec4(c*uFade,1.); }`}); composer.addPass(film);
 
 /* =====================================================================  CAMERA  */
-const shots = {}; let shot = 'title', camPos = V3(0, 1.5, 2), camLook = V3(0, 1, 0), camSpeed = 1.4, mouseX = 0, mouseY = 0, headerBottom = 60; const _f = V3();
+const shots = {}; let shot = 'title', camPos = V3(0, 1.5, 2), camLook = V3(0, 1, 0), camSpeed = 1.4, mouseX = 0, mouseY = 0, headerBottom = 60, labelRight = innerWidth; const _f = V3();
 /* Find the camera position along `dir` where every listed point just fits the free part of the screen. */
 function fit(dir, pts, box, fov, start){
   camera.fov = fov; camera.updateProjectionMatrix(); const w = innerWidth, h = innerHeight, look = start.clone(), cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, right = V3(-dir.z, 0, dir.x).normalize().multiplyScalar(-1); let b;
@@ -138,7 +138,7 @@ function frame(){
   if (setLayout()) render();
   const dock = $('dock').getBoundingClientRect(), short = h < 520 && a > .9; headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
   const {A, B} = tableSize(mode === 'p'), rail = [], heads = []; for (let k = 0; k < 40; k++){ const t = k / 40 * Math.PI * 2; rail.push(V3(A * Math.cos(t), RAIL_Y, B * Math.sin(t))); } for (let i = 1; i < NUM_SEATS; i++) heads.push(seats[i].P.clone().addScaledVector(seats[i].n, -.1).setY(1.46));
-  const box = {l: 4, r: w - 4, t: headerBottom + (mode === 'p' ? 56 : short ? 30 : 58), b: dock.top - 4}; if (short){ box.r = dock.left - 4; box.b = h - 4; }
+  const box = {l: 4, r: w - 4, t: headerBottom + (mode === 'p' ? 56 : short ? 30 : 58), b: dock.top - 4}; labelRight = short ? dock.left - 2 : w; if (short){ box.r = dock.left - 4; box.b = h - 4; }
   const dir = (deg, yaw = 0) => { const e = deg * Math.PI / 180, y = yaw * Math.PI / 180; return V3(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)); };
   if (mode === 'p'){
     const all = [V3(-.66, .75, .35), V3(.66, .75, .35), V3(0, .75, 1.32), V3(-.3, 1.34, -1.42), V3(.3, 1.34, -1.42)];
@@ -242,7 +242,7 @@ function updateFlights(dt){ for (const f of flights){ f.t += dt; for (const o of
 const _v = V3(); function toScreen(v){ _v.copy(v).project(camera); return {x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight}; }
 function placeLabels(){
   const boxes = [], sizes = placeLabels.sizes || (placeLabels.sizes = []); const fresh = (placeLabels.n = (placeLabels.n || 0) + 1) % 12 === 1;
-  for (let i = 1; i < NUM_SEATS; i++){ const h = people[i]?.bones.Head; if (!h) continue; const pl = plates[i], rv = pl.classList.contains('reveal'); if (fresh || sizes[i]?.rv !== rv) sizes[i] = {w: Math.max(pl.offsetWidth, pl.querySelector('.act').offsetWidth), h: pl.offsetHeight + (rv ? pl.firstChild.offsetHeight + 6 : 0), ph: pl.offsetHeight, rv}; const z = sizes[i]; if (mode === 'p' && i !== 3 && i !== 4) _v.copy(seats[i].P).setY(.93); else { h.getWorldPosition(_v); _v.y += .24; } const s = toScreen(_v), hw = z.w / 2 + (mode === 'p' ? 5 : 14); boxes.push({pl, w: z.w, h: z.h, x: Math.min(innerWidth - hw, Math.max(hw, s.x)), y: Math.max(headerBottom + z.h + 2, s.y)}); }
+  for (let i = 1; i < NUM_SEATS; i++){ const h = people[i]?.bones.Head; if (!h) continue; const pl = plates[i], rv = pl.classList.contains('reveal'); if (fresh || sizes[i]?.rv !== rv){ const tail = pl.querySelector('.bdgs .on') ? 11 : 0; sizes[i] = {tail, w: Math.max(pl.offsetWidth, pl.querySelector('.act').offsetWidth), h: pl.offsetHeight + (rv ? pl.firstChild.offsetHeight + 6 : 0), ph: pl.offsetHeight, rv}; } const z = sizes[i]; if (mode === 'p' && i !== 3 && i !== 4) _v.copy(seats[i].P).setY(.93); else { h.getWorldPosition(_v); _v.y += .24; } const s = toScreen(_v), hw = z.w / 2 + (mode === 'p' ? 5 : 14); boxes.push({pl, w: z.w, h: z.h, x: Math.min(labelRight - hw, Math.max(hw, s.x)), y: Math.max(headerBottom + z.h + 2, s.y - z.tail)}); }
   boxes.sort((a, b) => a.y - b.y); for (let j = 1; j < boxes.length; j++){ const b = boxes[j]; for (let k = 0; k < j; k++){ const o = boxes[k]; if (Math.abs(b.x - o.x) < (b.w + o.w) / 2 + 3 && b.y - b.h < o.y + 3 && b.y > o.y - o.h) b.y = o.y + b.h + 3; } }
   for (const b of boxes) b.pl.style.transform = `translate(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px) translate(-50%,-100%)`;
   for (let i = 0; i < NUM_SEATS; i++) if (betTags[i].style.display !== 'none'){ const p = betPos(i); const s = toScreen(p.setY(FELT_Y).add(V3(0, 0, mode === 'p' ? .10 : .058))); betTags[i].style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) translate(-50%,-50%)`; }
