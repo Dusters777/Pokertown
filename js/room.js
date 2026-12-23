@@ -60,14 +60,3 @@ export function buildChair(T, geo){
   const back = new THREE.Mesh(geo, leather); back.castShadow = back.receiveShadow = true; g.add(back);
   const s = buildChair.s || (buildChair.s = new THREE.SphereGeometry(1, 28, 18)), seat = new THREE.Mesh(s, leather); seat.scale.set(.29, .075, .28); seat.position.set(0, .43, .02); seat.castShadow = true; g.add(seat); return g;
 }
-/* The lamp over the table hangs from the roof on a brass rod and swings with the train. */
-export function buildLamp(T, h){
-  const g = new THREE.Group(), L = (p, m) => { const o = new THREE.Mesh(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(q[0], q[1])), 64), m); g.add(o); return o; };
-  const out = [[.030, .150], [.045, .140], [.085, .118], [.150, .082], [.200, .038], [.222, .0]];
-  L(out.slice().reverse(), new THREE.MeshPhysicalMaterial({color: 0x0f3d2e, roughness: .18, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide, envMapIntensity: 1.2}));
-  L(out.map(([r, y]) => [r * .975, y - .004]), new THREE.MeshBasicMaterial({color: new THREE.Color(1, .86, .64).multiplyScalar(1.1), side: THREE.DoubleSide}));
-  L([[.2235, -.004], [.227, 0], [.2235, .005], [.2195, 0], [.2235, -.004]], T.brass); L([[.0, .205], [.012, .20], [.018, .185], [.030, .175], [.034, .155], [.034, .146]].reverse(), T.brass);
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(.0055, .0055, 1, 10), T.brass); rod.scale.y = h - .2; rod.position.y = .2 + (h - .2) / 2; g.add(rod);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.036, 20, 14), new THREE.MeshBasicMaterial({color: new THREE.Color(1, .88, .68).multiplyScalar(1.4)})); bulb.position.y = .055; g.add(bulb);
-  g.children.forEach(o => { o.position.y -= h; }); const pivot = new THREE.Group(); pivot.add(g); return pivot;
-}

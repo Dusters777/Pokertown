@@ -9,7 +9,7 @@ import * as E from './engine.js';
 import { CAST } from './cast.js';
 import { stationName, legAt } from './route.js';
 import { env, hash } from './util.js';
-import { loadTextures, loadRoom, chairGeometry, buildChair, buildLamp } from './room.js';
+import { loadTextures, loadRoom, chairGeometry, buildChair } from './room.js';
 import { buildTable, tableSize, feltSize, FELT_Y, RAIL_Y } from './table.js';
 import { buildCards, buildDeck, loadCourts, cardObjs, cardImage, faceCanvas, STYLES, setCardStyle, CARD_W, CARD_H, CARD_T } from './cards.js';
 import { buildChips, layoutChips, resetChips, chipMeshes, chipGeo, breakdown, CHIP_H } from './chips.js';
@@ -17,7 +17,7 @@ import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
-const EDITION = 7;      // shown on the start screen, so you can tell which version you have loaded
+const EDITION = 8;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -42,10 +42,10 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050302);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .08, 60);
 
 /* =====================================================================  LIGHT  */
-// One wide, even house light from the roof. No falloff, so the middle of the table is no brighter than the edges.
-const lampSpot = new THREE.SpotLight(0xffe6c6, 1.35, 0, 1.15, 1, 0);
+// There is no lamp over the table. This faint, even light from the roof only gives people and chips soft shadows.
+const lampSpot = new THREE.SpotLight(0xffe6c6, .5, 0, 1.15, 1, 0);
 lampSpot.castShadow = true; lampSpot.shadow.autoUpdate = false; lampSpot.shadow.mapSize.setScalar(coarse ? 1024 : 1536); lampSpot.shadow.bias = -.0004; lampSpot.shadow.normalBias = .012; lampSpot.shadow.radius = 4; lampSpot.shadow.camera.near = .4; lampSpot.shadow.camera.far = 4;
-const bounce = new THREE.HemisphereLight(0xa08a72, 0xa8906c, 1.45); scene.add(bounce);                         // lamplight coming back up off the table
+const bounce = new THREE.HemisphereLight(0xc0a88c, 0xb09a78, 2.0); scene.add(bounce);                         // lamplight coming back up off the table
 const fills = [[-1.9, 1.62, -1.0, 1.5], [1.9, 1.62, -1.0, 1.5], [0, 1.9, 1.9, 1.9]].map(([x, y, z, k]) => { const l = new THREE.PointLight(0xffcc9a, k, 5, 1.6); l.position.set(x, y, z); l.userData.k = k; return l; });
 const outside = new THREE.DirectionalLight(0x8fa8e0, .5); const sweep = new THREE.PointLight(0xffa850, 0, 7, 1.4);
 
@@ -71,7 +71,7 @@ function setLayout(){
   chairs.forEach((c, i) => placeSeat(c, i)); people.forEach((q, i) => q && placePerson(q.root, i));
   resetChips(); return true;
 }
-function setRoof(){ const p = mode === 'p', up = !p || !started; room.parts.roof.visible = up; room.parts.roofNear.visible = p && !started; lamp.traverse(o => { if (o.isMesh) o.visible = up; o.castShadow = false; }); }
+function setRoof(){ const p = mode === 'p', up = !p || !started; room.parts.roof.visible = up; room.parts.roofNear.visible = p && !started; }
 const at = (i, inward, side = 0, y = FELT_Y) => { const s = seats[i]; return s.P.clone().addScaledVector(s.n, inward).addScaledVector(s.r, side).setY(y); };
 const stackPos = i => i === 0 ? L.stack0.clone() : at(i, .275, mode === 'p' ? .175 : .165);
 const betPos = i => i === 0 ? L.bet0.clone() : mode === 'p' ? at(i, .43).add(V3(0, 0, i === 2 || i === 5 ? -.12 : i === 1 || i === 6 ? .10 : 0)) : at(i, .485);      // on a tall screen, bets step aside so they never cover the community cards
@@ -89,7 +89,7 @@ function placeSeat(c, i){ const s = seats[i + 1]; c.position.copy(s.P).addScaled
 function placePerson(o, i){ const s = seats[i], c = CAST[seated[i]]; o.position.y = 0; o.position.copy(s.P).addScaledVector(s.n, -.165).setY(c?.sex === 'm' ? -.034 : -.012); o.rotation.y = Math.atan2(s.n.x, s.n.z); }
 
 /* =====================================================================  WORLD  */
-let T, room, car, scenery, lamp; const chairs = [], people = [], seated = [];
+let T, room, car, scenery; const chairs = [], people = [], seated = [];
 async function seatPerson(i, name){
   if (seated[i] === name) return; seated[i] = name; const c = CAST[name] || CAST.Ashworth, gltf = await loadPerson(c.file); if (seated[i] !== name) return;
   const old = people[i]; if (old) scene.remove(old.root);
@@ -102,7 +102,6 @@ async function buildWorld(progress){
   T = tx; car = new THREE.Group(); scene.add(car); room = await step(loadRoom(T, 2.2 * Math.PI * 1.6)); car.add(room.group);
   scenery = new Scenery(); car.add(scenery.group);
   const cg = chairGeometry(); for (let i = 1; i < NUM_SEATS; i++){ const c = buildChair(T, cg); chairs.push(c); scene.add(c); }
-  lamp = buildLamp(T, .66); lamp.position.set(0, 2.52, -.02); scene.add(lamp);        // the lamp itself; the light comes from the house light so it never makes a hot spot
   lampSpot.position.set(0, 2.9, .25); lampSpot.target.position.set(0, .7, 0); scene.add(lampSpot, lampSpot.target);
   scene.add(...fills, outside, sweep);
   setLayout(); buildCards(scene); buildChips(scene); deck = buildDeck(); deck.position.copy(L.deck).setY(FELT_Y); scene.add(deck); buildButton();
@@ -174,7 +173,7 @@ for (let i = 0; i < NUM_SEATS; i++){
   plates.push(p); const t = document.createElement('div'); t.className = 'tag'; t.style.display = 'none'; labelBox.appendChild(t); betTags.push(t);
 }
 const potTag = document.createElement('div'); potTag.className = 'tag pot'; labelBox.appendChild(potTag);
-// how bright the cards are, whatever the lamp does; 4 is the default
+// how bright the cards are; 4 is the default
 const SHINE = [{name: 'Dimmest', k: .22}, {name: 'Dim', k: .33}, {name: 'Soft', k: .50}, {name: 'Bright', k: .85}, {name: 'Shiny', k: 2.0}];
 let shine = 3; try { const v = parseInt(localStorage.getItem('no-limit-shine')); if (SHINE[v]) shine = v; } catch (e) {}
 export const UI = {
@@ -256,7 +255,7 @@ function step(dt, draw = true){
   time += dt; const t = time;
   // the train: gathering speed, swaying, the lamp following a beat behind
   speed += ((started ? 24 : 15) - speed) * (1 - Math.exp(-dt * .5)); scenery.speed = speed; const sway = still ? 0 : 1;
-  const roll = sway * (Math.sin(t * .9) * .5 + Math.sin(t * 1.7 + 1) * .3 + Math.sin(t * 4.3) * .08); lamp.rotation.set(roll * .012 + sway * Math.sin(t * 2.05 + .8) * .010, 0, sway * (Math.sin(t * 1.93) * .020 + Math.sin(t * .61) * .012));
+  const roll = sway * (Math.sin(t * .9) * .5 + Math.sin(t * 1.7 + 1) * .3 + Math.sin(t * 4.3) * .08);
   journey += (journeyT - journey) * (1 - Math.exp(-dt * .35)); setScenery(journey); boardHold = Math.max(0, boardHold - dt);
   // camera
   const s = shots[pickShot()]; if (pickShot() !== shot){ shot = pickShot(); camSpeed = 0; } camSpeed += ((still ? 6 : 1.9) - camSpeed) * (1 - Math.exp(-dt * 1.6)); const k = 1 - Math.exp(-dt * camSpeed); camPos.lerp(s.pos, k); camLook.lerp(s.look, k); fovNow += (s.fov - fovNow) * k;

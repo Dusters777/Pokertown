@@ -7,4 +7,4 @@
 | League Gothic, Libre Franklin (`fonts/`) | Fontsource | SIL Open Font License 1.1 |
 | three.js r170 (`vendor/`) | [three.js](https://github.com/mrdoob/three.js) | MIT, see `vendor/THREE-LICENSE.txt` |
 
-The rail car, table, chairs, lamp, chips, card backs, textures, landscape and sound were made for this game.
+The rail car, table, chairs, chips, card backs, textures, landscape and sound were made for this game.
