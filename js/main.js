@@ -17,7 +17,7 @@ import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
-const EDITION = 5;      // shown on the start screen, so you can tell which version you have loaded
+const EDITION = 6;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -165,9 +165,9 @@ for (let i = 0; i < NUM_SEATS; i++){
   plates.push(p); const t = document.createElement('div'); t.className = 'tag'; t.style.display = 'none'; labelBox.appendChild(t); betTags.push(t);
 }
 const potTag = document.createElement('div'); potTag.className = 'tag pot'; labelBox.appendChild(potTag);
-// how bright the cards are, whatever the lamp does; 3 is the default
+// how bright the cards are, whatever the lamp does; 4 is the default
 const SHINE = [{name: 'Dimmest', k: .22}, {name: 'Dim', k: .33}, {name: 'Soft', k: .50}, {name: 'Bright', k: .85}, {name: 'Shiny', k: 2.0}];
-let shine = 2; try { const v = parseInt(localStorage.getItem('no-limit-shine')); if (SHINE[v]) shine = v; } catch (e) {}
+let shine = 3; try { const v = parseInt(localStorage.getItem('no-limit-shine')); if (SHINE[v]) shine = v; } catch (e) {}
 export const UI = {
   turnTimer(i, ms){ plates[i].style.setProperty('--t', ms + 'ms'); if (i === 0){ sfx.turn(); return; } const p = people[i]; if (p && Math.random() < .2 && !p.busy) p.gesture(p.habit); },
   arrive(){ sfx.horn(); },
