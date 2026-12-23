@@ -12,14 +12,14 @@ export async function loadTextures(){
 export async function loadRoom(T, K){
   const gltf = await new GLTFLoader().loadAsync(ASSETS + 'room.glb'), g = new THREE.Group(); g.add(gltf.scene);
   const lit = {lightMap: T.light, lightMapIntensity: K}, V = k => new THREE.Vector2(k, k);
-  const wood = (map, r, extra = {}) => new THREE.MeshPhysicalMaterial({map, normalMap: T.walnutN, normalScale: V(.22), roughness: r, clearcoat: .4, clearcoatRoughness: .2, envMapIntensity: .45, side: THREE.DoubleSide, ...lit, ...extra});
+  const wood = (map, r, extra = {}) => new THREE.MeshStandardMaterial({map, normalMap: T.walnutN, normalScale: V(.18), roughness: r * .8, envMapIntensity: .75, side: THREE.DoubleSide, ...lit, ...extra});
   const M = {
     walnut: wood(retile(T.walnut, 1.1), .42), walnutH: wood(retile(T.walnut, 1.1), .42), burl: wood(retile(T.burl, 1.35), .34, {normalScale: V(.1)}),
     brass: new THREE.MeshStandardMaterial({color: 0xb58a45, metalness: .92, roughness: .28, envMapIntensity: 1.3, ...lit}),
     gilt: new THREE.MeshStandardMaterial({color: 0xa9813f, metalness: .8, roughness: .42, envMapIntensity: 1.1, ...lit}),
     carpet: new THREE.MeshStandardMaterial({map: retile(T.carpet, 1.25), roughness: 1, envMapIntensity: .2, ...lit}),
     cream: new THREE.MeshStandardMaterial({color: 0xc9b48f, roughness: .85, envMapIntensity: .25, ...lit}),
-    velvet: new THREE.MeshPhysicalMaterial({color: 0x1d4a3a, roughness: 1, normalMap: retile(T.velvetN, 6), normalScale: V(.5), sheen: 1, sheenRoughness: .38, sheenColor: new THREE.Color(0x3f7d63), envMapIntensity: .3, ...lit}),
+    velvet: new THREE.MeshStandardMaterial({color: 0x24584a, roughness: 1, normalMap: retile(T.velvetN, 6), normalScale: V(.5), envMapIntensity: .4, ...lit}),
     shade: new THREE.MeshBasicMaterial({color: new THREE.Color(1.0, .66, .34).multiplyScalar(1.75), side: THREE.DoubleSide}),
     opal: new THREE.MeshBasicMaterial({color: new THREE.Color(1.0, .74, .46).multiplyScalar(1.6)}),
     frost: new THREE.MeshPhysicalMaterial({color: 0x8d9a92, roughness: .55, clearcoat: 1, clearcoatRoughness: .4, emissive: 0x33402f, emissiveIntensity: .5}),
@@ -59,15 +59,4 @@ export function buildChair(T, geo){
   const g = new THREE.Group(), leather = buildChair.m || (buildChair.m = new THREE.MeshPhysicalMaterial({color: 0x4d1719, roughness: .46, normalMap: T.leatherN, normalScale: new THREE.Vector2(.4, .4), clearcoat: .25, clearcoatRoughness: .4, envMapIntensity: .9, side: THREE.DoubleSide}));
   const back = new THREE.Mesh(geo, leather); back.castShadow = back.receiveShadow = true; g.add(back);
   const s = buildChair.s || (buildChair.s = new THREE.SphereGeometry(1, 28, 18)), seat = new THREE.Mesh(s, leather); seat.scale.set(.29, .075, .28); seat.position.set(0, .43, .02); seat.castShadow = true; g.add(seat); return g;
-}
-/* The lamp over the table hangs from the roof on a brass rod and swings with the train. */
-export function buildLamp(T, h){
-  const g = new THREE.Group(), L = (p, m) => { const o = new THREE.Mesh(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(q[0], q[1])), 64), m); g.add(o); return o; };
-  const out = [[.030, .150], [.045, .140], [.085, .118], [.150, .082], [.200, .038], [.222, .0]];
-  L(out.slice().reverse(), new THREE.MeshPhysicalMaterial({color: 0x0f3d2e, roughness: .18, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide, envMapIntensity: 1.2}));
-  L(out.map(([r, y]) => [r * .975, y - .004]), new THREE.MeshBasicMaterial({color: new THREE.Color(1, .86, .64).multiplyScalar(1.5), side: THREE.DoubleSide}));
-  L([[.2235, -.004], [.227, 0], [.2235, .005], [.2195, 0], [.2235, -.004]], T.brass); L([[.0, .205], [.012, .20], [.018, .185], [.030, .175], [.034, .155], [.034, .146]].reverse(), T.brass);
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(.0055, .0055, 1, 10), T.brass); rod.scale.y = h - .2; rod.position.y = .2 + (h - .2) / 2; g.add(rod);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.036, 20, 14), new THREE.MeshBasicMaterial({color: new THREE.Color(1, .88, .68).multiplyScalar(6)})); bulb.position.y = .055; g.add(bulb);
-  g.children.forEach(o => { o.position.y -= h; }); const pivot = new THREE.Group(); pivot.add(g); return pivot;
 }

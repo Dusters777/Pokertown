@@ -3,21 +3,21 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as E from './engine.js';
 import { CAST } from './cast.js';
 import { stationName, legAt } from './route.js';
 import { env, hash } from './util.js';
-import { loadTextures, loadRoom, chairGeometry, buildChair, buildLamp } from './room.js';
+import { loadTextures, loadRoom, chairGeometry, buildChair } from './room.js';
 import { buildTable, tableSize, feltSize, FELT_Y, RAIL_Y } from './table.js';
-import { buildCards, buildDeck, loadCourts, cardObjs, cardImage, CARD_W, CARD_T } from './cards.js';
+import { buildCards, buildDeck, loadCourts, cardObjs, cardImage, faceCanvas, STYLES, setCardStyle, CARD_W, CARD_H, CARD_T } from './cards.js';
 import { buildChips, layoutChips, resetChips, chipMeshes, chipGeo, breakdown, CHIP_H } from './chips.js';
 import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
+const EDITION = 9;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -35,16 +35,17 @@ const coarse = matchMedia('(pointer:coarse)').matches, canvas = $('gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'}); }
 catch (e) { $('loadMsg').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser settings, then reload.'; throw e; }
-const quality = {dpr: Math.min(devicePixelRatio, coarse ? 1.6 : 1.75), level: 0};
+const quality = {dpr: Math.min(devicePixelRatio, 1.4), level: 0};
 renderer.setPixelRatio(quality.dpr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; env.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050302);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .08, 60);
 
 /* =====================================================================  LIGHT  */
-const LAMP_Y = 1.86, lampSpot = new THREE.SpotLight(0xffe0b8, 6.2, 4.2, 1.08, .7, 1.15);
-lampSpot.castShadow = true; lampSpot.shadow.mapSize.setScalar(coarse ? 1024 : 2048); lampSpot.shadow.bias = -.0004; lampSpot.shadow.normalBias = .012; lampSpot.shadow.radius = 4; lampSpot.shadow.camera.near = .25; lampSpot.shadow.camera.far = 3.4;
-const bounce = new THREE.HemisphereLight(0x9a8068, 0xb39a72, 1.0); scene.add(bounce);                         // lamplight coming back up off the table
+// There is no lamp over the table. This faint, even light from the roof only gives people and chips soft shadows.
+const lampSpot = new THREE.SpotLight(0xffe6c6, .5, 0, 1.15, 1, 0);
+lampSpot.castShadow = true; lampSpot.shadow.autoUpdate = false; lampSpot.shadow.mapSize.setScalar(coarse ? 1024 : 1536); lampSpot.shadow.bias = -.0004; lampSpot.shadow.normalBias = .012; lampSpot.shadow.radius = 4; lampSpot.shadow.camera.near = .4; lampSpot.shadow.camera.far = 4;
+const bounce = new THREE.HemisphereLight(0xc0a88c, 0xb09a78, 2.0); scene.add(bounce);                         // lamplight coming back up off the table
 const fills = [[-1.9, 1.62, -1.0, 1.5], [1.9, 1.62, -1.0, 1.5], [0, 1.9, 1.9, 1.9]].map(([x, y, z, k]) => { const l = new THREE.PointLight(0xffcc9a, k, 5, 1.6); l.position.set(x, y, z); l.userData.k = k; return l; });
 const outside = new THREE.DirectionalLight(0x8fa8e0, .5); const sweep = new THREE.PointLight(0xffa850, 0, 7, 1.4);
 
@@ -57,29 +58,38 @@ let seats = [];
 function setLayout(){
   const m = PORTRAIT() ? 'p' : 'l'; if (m === mode) return false; mode = m; const p = m === 'p';
   Object.assign(L, p
-    ? {textZ: -.27, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
-    : {textZ: -.265, boardZ: -.035, boardS: 2.25, boardGap: .150, pot: V3(0, 0, .175), deck: V3(.53, 0, .13), muck: V3(-.53, 0, .13), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
+    ? {textZ: -.31, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
+    : {textZ: -.385, boardZ: .005, boardS: 2.25, boardGap: .149, pot: V3(0, 0, .20), deck: V3(.60, 0, .16), muck: V3(-.60, 0, .16), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
   const {A, B} = tableSize(p);
   seats = SEATS[m].map(d => { const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); const P = V3(A * c, 0, B * s), n = V3(-c / A, 0, -s / B).normalize(), ctr = P.clone().negate().normalize(); n.lerp(ctr, .45).normalize(); return {P, n, r: V3(-n.z, 0, n.x), yaw: Math.atan2(-n.x, -n.z)}; });
   if (tableGroup){ scene.remove(tableGroup); tableGroup.traverse(o => o.geometry?.dispose()); }
   tableGroup = buildTable(p, L, T); scene.add(tableGroup);
   car.rotation.y = p ? Math.PI / 2 : 0; car.position.set(0, 0, p ? -.9 : 0); room.parts.S2.visible = p; setRoof(); scenery.sides[1].visible = p;
   outside.position.set(p ? -3 : .6, 1.9, p ? -.6 : -3);
+  placeRail();
   if (deck) deck.position.copy(L.deck).setY(FELT_Y);
   chairs.forEach((c, i) => placeSeat(c, i)); people.forEach((q, i) => q && placePerson(q.root, i));
   resetChips(); return true;
 }
-function setRoof(){ const p = mode === 'p', up = !p || !started; room.parts.roof.visible = up; room.parts.roofNear.visible = p && !started; lamp.traverse(o => { if (o.isMesh) o.visible = up; }); }
+function setRoof(){ const p = mode === 'p', up = !p || !started; room.parts.roof.visible = up; room.parts.roofNear.visible = p && !started; }
 const at = (i, inward, side = 0, y = FELT_Y) => { const s = seats[i]; return s.P.clone().addScaledVector(s.n, inward).addScaledVector(s.r, side).setY(y); };
 const stackPos = i => i === 0 ? L.stack0.clone() : at(i, .275, mode === 'p' ? .175 : .165);
-const betPos = i => i === 0 ? L.bet0.clone() : at(i, mode === 'p' ? .43 : .485);
+const betPos = i => i === 0 ? L.bet0.clone() : mode === 'p' ? at(i, .43).add(V3(0, 0, i === 2 || i === 5 ? -.12 : i === 1 || i === 6 ? .10 : 0)) : at(i, .485);      // on a tall screen, bets step aside so they never cover the community cards
 const buttonPos = i => i === 0 ? L.btn0.clone() : at(i, .285, mode === 'p' ? -.17 : -.145);
+const tilt = () => mode === 'p' ? .5 : .80, boardY = () => FELT_Y + .010 + CARD_H * L.boardS / 2 * Math.sin(tilt());      // how far your cards and the community cards lean back
+let rail = null;
+function placeRail(){      // a brass lip in front, a walnut rest behind
+  if (rail) scene.remove(rail); rail = new THREE.Group(); const w = L.boardGap * 5 + .012, h = CARD_H * L.boardS, a = tilt();
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(w, .013, .007), T.brass); lip.position.set(0, FELT_Y + .0065, L.boardZ + h / 2 * Math.cos(a) + .006); const base = new THREE.Mesh(new THREE.BoxGeometry(w, .006, h * .62), T.brass); base.position.set(0, FELT_Y + .003, L.boardZ + h / 2 * Math.cos(a) - h * .29);
+  const rest = new THREE.Mesh(new THREE.BoxGeometry(w, .006, h * .80), new THREE.MeshStandardMaterial({map: T.walnut, roughness: .5})); rest.position.set(0, FELT_Y + .010 + h * .40 * Math.sin(a) - .006 * Math.cos(a), L.boardZ + h / 2 * Math.cos(a) - h * .40 * Math.cos(a) - .006 * Math.sin(a)); rest.rotation.x = a;
+  for (const m of [lip, base, rest]){ m.castShadow = m.receiveShadow = true; rail.add(m); } scene.add(rail);
+}
 const holePos = (i, k) => i === 0 ? V3((k - .5) * L.holeGap, FELT_Y + .072 * L.holeS / 1.95, L.holeZ) : at(i, .315, (k - .5) * (CARD_W * L.oppS + .006), FELT_Y + CARD_T);
 function placeSeat(c, i){ const s = seats[i + 1]; c.position.copy(s.P).addScaledVector(s.n, -.20); c.rotation.y = Math.atan2(s.n.x, s.n.z); }
 function placePerson(o, i){ const s = seats[i], c = CAST[seated[i]]; o.position.y = 0; o.position.copy(s.P).addScaledVector(s.n, -.165).setY(c?.sex === 'm' ? -.034 : -.012); o.rotation.y = Math.atan2(s.n.x, s.n.z); }
 
 /* =====================================================================  WORLD  */
-let T, room, car, scenery, lamp; const chairs = [], people = [], seated = [];
+let T, room, car, scenery; const chairs = [], people = [], seated = [];
 async function seatPerson(i, name){
   if (seated[i] === name) return; seated[i] = name; const c = CAST[name] || CAST.Ashworth, gltf = await loadPerson(c.file); if (seated[i] !== name) return;
   const old = people[i]; if (old) scene.remove(old.root);
@@ -92,7 +102,7 @@ async function buildWorld(progress){
   T = tx; car = new THREE.Group(); scene.add(car); room = await step(loadRoom(T, 2.2 * Math.PI * 1.6)); car.add(room.group);
   scenery = new Scenery(); car.add(scenery.group);
   const cg = chairGeometry(); for (let i = 1; i < NUM_SEATS; i++){ const c = buildChair(T, cg); chairs.push(c); scene.add(c); }
-  lamp = buildLamp(T, 2.52 - LAMP_Y); lamp.position.set(0, 2.52, -.02); scene.add(lamp); lampSpot.position.set(0, LAMP_Y - 2.52 + .05, 0); lampSpot.target.position.set(0, -2, 0); lamp.add(lampSpot, lampSpot.target);
+  lampSpot.position.set(0, 2.9, .25); lampSpot.target.position.set(0, .7, 0); scene.add(lampSpot, lampSpot.target);
   scene.add(...fills, outside, sweep);
   setLayout(); buildCards(scene); buildChips(scene); deck = buildDeck(); deck.position.copy(L.deck).setY(FELT_Y); scene.add(deck); buildButton();
   await Promise.all(names.map((n, i) => seatPerson(i + 1, n)));
@@ -110,13 +120,13 @@ function buildButton(){ const [c, x] = (() => { const c = document.createElement
 
 /* =====================================================================  PICTURE  */
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, {type: THREE.HalfFloatType, samples: 4}));
-composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .26, .7, 1.12); composer.addPass(bloom); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(new OutputPass());
 const film = new ShaderPass({uniforms: {tDiffuse: {value: null}, uT: {value: 0}, uFade: {value: 0}}, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform float uT,uFade; float h(vec2 p){ p=fract(p*vec2(443.897,441.423)); p+=dot(p,p.yx+19.19); return fract((p.x+p.y)*p.x); }
   void main(){ vec3 c=texture2D(tDiffuse,v).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(c,c*vec3(.93,1.0,1.06)+vec3(.0,.004,.010),(1.-smoothstep(0.,.35,l))*.6); c=mix(vec3(l),c,1.06); vec2 q=v-.5; c*=1.-dot(q,q)*.62; c+=(h(v+fract(uT))-.5)*.030*(1.-l*.6); gl_FragColor=vec4(c*uFade,1.); }`}); composer.addPass(film);
 
 /* =====================================================================  CAMERA  */
-const shots = {}; let shot = 'title', camPos = V3(0, 1.5, 2), camLook = V3(0, 1, 0), camSpeed = 1.4, mouseX = 0, mouseY = 0, headerBottom = 60; const _f = V3();
+const shots = {}; let shot = 'title', camPos = V3(0, 1.5, 2), camLook = V3(0, 1, 0), camSpeed = 1.4, mouseX = 0, mouseY = 0, headerBottom = 60, labelRight = innerWidth; const _f = V3();
 /* Find the camera position along `dir` where every listed point just fits the free part of the screen. */
 function fit(dir, pts, box, fov, start){
   camera.fov = fov; camera.updateProjectionMatrix(); const w = innerWidth, h = innerHeight, look = start.clone(), cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, right = V3(-dir.z, 0, dir.x).normalize().multiplyScalar(-1); let b;
@@ -124,11 +134,11 @@ function fit(dir, pts, box, fov, start){
   let lo = .5, hi = 14; for (let n = 0; n < 18; n++){ const m = (lo + hi) / 2; place(m) ? hi = m : lo = m; } place(hi); return {look: look.clone(), pos: look.clone().addScaledVector(dir, hi), fov};
 }
 function frame(){
-  const w = innerWidth, h = innerHeight, a = w / h; camera.aspect = a; renderer.setPixelRatio(quality.dpr); renderer.setSize(w, h, false); composer.setPixelRatio(quality.dpr); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
+  const w = innerWidth, h = innerHeight, a = w / h; camera.aspect = a; renderer.setPixelRatio(quality.dpr); renderer.setSize(w, h, false); composer.setPixelRatio(quality.dpr); composer.setSize(w, h);
   if (setLayout()) render();
   const dock = $('dock').getBoundingClientRect(), short = h < 520 && a > .9; headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
   const {A, B} = tableSize(mode === 'p'), rail = [], heads = []; for (let k = 0; k < 40; k++){ const t = k / 40 * Math.PI * 2; rail.push(V3(A * Math.cos(t), RAIL_Y, B * Math.sin(t))); } for (let i = 1; i < NUM_SEATS; i++) heads.push(seats[i].P.clone().addScaledVector(seats[i].n, -.1).setY(1.46));
-  const box = {l: 4, r: w - 4, t: headerBottom + (mode === 'p' ? 56 : short ? 30 : 58), b: dock.top - 4}; if (short){ box.r = dock.left - 4; box.b = h - 4; }
+  const box = {l: 4, r: w - 4, t: headerBottom + (mode === 'p' ? 56 : short ? 30 : 58), b: dock.top - 4}; labelRight = short ? dock.left - 2 : w; if (short){ box.r = dock.left - 4; box.b = h - 4; }
   const dir = (deg, yaw = 0) => { const e = deg * Math.PI / 180, y = yaw * Math.PI / 180; return V3(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)); };
   if (mode === 'p'){
     const all = [V3(-.66, .75, .35), V3(.66, .75, .35), V3(0, .75, 1.32), V3(-.3, 1.34, -1.42), V3(.3, 1.34, -1.42)];
@@ -163,8 +173,11 @@ for (let i = 0; i < NUM_SEATS; i++){
   plates.push(p); const t = document.createElement('div'); t.className = 'tag'; t.style.display = 'none'; labelBox.appendChild(t); betTags.push(t);
 }
 const potTag = document.createElement('div'); potTag.className = 'tag pot'; labelBox.appendChild(potTag);
+// how bright the cards are; 4 is the default
+const SHINE = [{name: 'Dimmest', k: .22}, {name: 'Dim', k: .33}, {name: 'Soft', k: .50}, {name: 'Bright', k: .85}, {name: 'Shiny', k: 2.0}];
+let shine = 3; try { const v = parseInt(localStorage.getItem('no-limit-shine')); if (SHINE[v]) shine = v; } catch (e) {}
 export const UI = {
-  turnTimer(i, ms){ plates[i].style.setProperty('--t', ms + 'ms'); if (i === 0){ sfx.turn(); return; } const p = people[i]; if (p && Math.random() < .55 && !p.busy) p.gesture(p.habit); },
+  turnTimer(i, ms){ plates[i].style.setProperty('--t', ms + 'ms'); if (i === 0){ sfx.turn(); return; } const p = people[i]; if (p && Math.random() < .2 && !p.busy) p.gesture(p.habit); },
   arrive(){ sfx.horn(); },
 };
 const qFrom = (pitch, yaw, roll) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
@@ -192,15 +205,16 @@ export function render(){
   drawHud(); if (!cardObjs.size) return;
   // cards
   const want = new Map(), key = c => c.r + '-' + c.s; let muck = 0;
-  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, FELT_Y + CARD_T + (win ? .022 : 0), L.boardZ), q: qFrom(win ? .16 : 0, (hash(c.r * 5 + c.s) - .5) * .035, 0), dim: winSet.size && !win, sc: L.boardS}); });
+  // the community cards stand in a rail, tilted toward you exactly like your own two and drawn at the same brightness
+  G.board.forEach((c, k) => { const win = winSet.has(c); want.set(key(c), {pos: V3((k - 2) * L.boardGap, boardY() + (win ? .020 : 0), L.boardZ), q: qFrom(tilt(), 0, 0), dim: winSet.size && !win, sc: L.boardS}); });
   G.players.forEach((p, i) => p.hand.forEach((c, k) => {
     if (p.folded){ want.set(key(c), {pos: L.muck.clone().add(V3((hash(c.r * 7 + c.s) - .5) * .05, FELT_Y + CARD_T * (.6 + muck++ * 1.2), (hash(c.r * 3 + c.s) - .5) * .04)), q: qFrom(0, (hash(c.r + c.s * 13) - .5) * 1.3, Math.PI), sc: L.oppS}); return; }
-    const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(mode === 'p' ? .5 : .80, (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
+    const win = winSet.has(c), pos = holePos(i, k); if (p.isHuman){ if (zoom) pos.add(V3((k - .5) * L.holeGap * .42, .105, .02)); want.set(key(c), {pos, q: qFrom(tilt(), (k - .5) * -.07, (k - .5) * -.03), dim: winSet.size && !win, sc: L.holeS * (zoom ? 1.42 : 1)}); return; }
     const up = G.showdown || G.revealAll; if (win) pos.y += .012; want.set(key(c), {pos, q: qFrom(0, seats[i].yaw + (k - .5) * -.10, up ? 0 : Math.PI), dim: winSet.size && !win, sc: L.oppS});
   }));
   cardObjs.forEach((g, k) => { const w = want.get(k), u = g.userData; if (!w){ g.visible = false; return; }
     if (!g.visible || u.handNo !== G.handNo){ g.visible = true; u.handNo = G.handNo; u.base.copy(L.deck).setY(FELT_Y + .03); g.position.copy(u.base); g.quaternion.copy(qFrom(0, .2, Math.PI)); g.scale.setScalar(L.oppS); sfx.card(); }
-    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(w.dim ? .34 : .86); u.faceMat.emissiveIntensity = w.dim ? 0 : .03; });
+    u.tPos.copy(w.pos); u.tQuat.copy(w.q); u.tScale = w.sc; u.faceMat.color.setScalar(SHINE[shine].k * (w.dim ? .4 : 1)); });
   // chips
   const stacks = []; G.players.forEach((p, i) => { const s = seats[i]; if (p.chips > 0) stacks.push({id: 's' + i, seed: i + 1, amount: p.chips, pos: stackPos(i), right: s.r, out: s.n, perRow: i === 0 ? 3 : 2, maxH: 11, maxCols: 6, scale: L.chipS}); if (p.bet > 0) stacks.push({id: 'b' + i, seed: i + 40, amount: p.bet, pos: betPos(i), right: s.r, out: s.n, perRow: 3, maxH: 9, maxCols: 4, scale: L.chipS}); });
   if (pile > 0) stacks.push({id: 'pot', seed: 99, amount: pile, pos: L.pot, right: V3(1, 0, 0), out: V3(0, 0, 1), perRow: 5, maxH: 8, maxCols: 9, scale: L.chipS}); layoutChips(stacks, FELT_Y);
@@ -228,7 +242,7 @@ function updateFlights(dt){ for (const f of flights){ f.t += dt; for (const o of
 const _v = V3(); function toScreen(v){ _v.copy(v).project(camera); return {x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight}; }
 function placeLabels(){
   const boxes = [], sizes = placeLabels.sizes || (placeLabels.sizes = []); const fresh = (placeLabels.n = (placeLabels.n || 0) + 1) % 12 === 1;
-  for (let i = 1; i < NUM_SEATS; i++){ const h = people[i]?.bones.Head; if (!h) continue; const pl = plates[i], rv = pl.classList.contains('reveal'); if (fresh || sizes[i]?.rv !== rv) sizes[i] = {w: Math.max(pl.offsetWidth, pl.querySelector('.act').offsetWidth), h: pl.offsetHeight + (rv ? pl.firstChild.offsetHeight + 6 : 0), ph: pl.offsetHeight, rv}; const z = sizes[i]; if (mode === 'p' && i !== 3 && i !== 4) _v.copy(seats[i].P).setY(.93); else { h.getWorldPosition(_v); _v.y += .24; } const s = toScreen(_v), hw = z.w / 2 + (mode === 'p' ? 5 : 14); boxes.push({pl, w: z.w, h: z.h, x: Math.min(innerWidth - hw, Math.max(hw, s.x)), y: Math.max(headerBottom + z.h + 2, s.y)}); }
+  for (let i = 1; i < NUM_SEATS; i++){ const h = people[i]?.bones.Head; if (!h) continue; const pl = plates[i], rv = pl.classList.contains('reveal'); if (fresh || sizes[i]?.rv !== rv){ const tail = pl.querySelector('.bdgs .on') ? 11 : 0; sizes[i] = {tail, w: Math.max(pl.offsetWidth, pl.querySelector('.act').offsetWidth), h: pl.offsetHeight + (rv ? pl.firstChild.offsetHeight + 6 : 0), ph: pl.offsetHeight, rv}; } const z = sizes[i]; if (mode === 'p' && i !== 3 && i !== 4) _v.copy(seats[i].P).setY(.93); else { h.getWorldPosition(_v); _v.y += .24; } const s = toScreen(_v), hw = z.w / 2 + (mode === 'p' ? 5 : 14); boxes.push({pl, w: z.w, h: z.h, x: Math.min(labelRight - hw, Math.max(hw, s.x)), y: Math.max(headerBottom + z.h + 2, s.y - z.tail)}); }
   boxes.sort((a, b) => a.y - b.y); for (let j = 1; j < boxes.length; j++){ const b = boxes[j]; for (let k = 0; k < j; k++){ const o = boxes[k]; if (Math.abs(b.x - o.x) < (b.w + o.w) / 2 + 3 && b.y - b.h < o.y + 3 && b.y > o.y - o.h) b.y = o.y + b.h + 3; } }
   for (const b of boxes) b.pl.style.transform = `translate(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px) translate(-50%,-100%)`;
   for (let i = 0; i < NUM_SEATS; i++) if (betTags[i].style.display !== 'none'){ const p = betPos(i); const s = toScreen(p.setY(FELT_Y).add(V3(0, 0, mode === 'p' ? .10 : .058))); betTags[i].style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) translate(-50%,-50%)`; }
@@ -236,12 +250,12 @@ function placeLabels(){
 }
 
 /* =====================================================================  LOOP  */
-let time = 0, speed = 0; const clock = new THREE.Clock(), eye = V3(), lookC = V3();
+let time = 0, speed = 0, tickNo = 0; const clock = new THREE.Clock(), eye = V3(), lookC = V3();
 function step(dt, draw = true){
   time += dt; const t = time;
   // the train: gathering speed, swaying, the lamp following a beat behind
   speed += ((started ? 24 : 15) - speed) * (1 - Math.exp(-dt * .5)); scenery.speed = speed; const sway = still ? 0 : 1;
-  const roll = sway * (Math.sin(t * .9) * .5 + Math.sin(t * 1.7 + 1) * .3 + Math.sin(t * 4.3) * .08); lamp.rotation.set(roll * .012 + sway * Math.sin(t * 2.05 + .8) * .010, 0, sway * (Math.sin(t * 1.93) * .020 + Math.sin(t * .61) * .012));
+  const roll = sway * (Math.sin(t * .9) * .5 + Math.sin(t * 1.7 + 1) * .3 + Math.sin(t * 4.3) * .08);
   journey += (journeyT - journey) * (1 - Math.exp(-dt * .35)); setScenery(journey); boardHold = Math.max(0, boardHold - dt);
   // camera
   const s = shots[pickShot()]; if (pickShot() !== shot){ shot = pickShot(); camSpeed = 0; } camSpeed += ((still ? 6 : 1.9) - camSpeed) * (1 - Math.exp(-dt * 1.6)); const k = 1 - Math.exp(-dt * camSpeed); camPos.lerp(s.pos, k); camLook.lerp(s.look, k); fovNow += (s.fov - fovNow) * k;
@@ -252,11 +266,11 @@ function step(dt, draw = true){
   const a = 1 - Math.exp(-dt * 7.5), b = 1 - Math.exp(-dt * 7); cardObjs.forEach(g => { if (!g.visible) return; const u = g.userData; u.base.lerp(u.tPos, a); g.position.copy(u.base); g.position.y += Math.min(.10, u.base.distanceTo(u.tPos) * .24); g.quaternion.slerp(u.tQuat, b); g.scale.setScalar(g.scale.x + (u.tScale - g.scale.x) * a); }); if (btnD) btnD.position.lerp(btnD.userData.t, 1 - Math.exp(-dt * 4));
   // people watch whoever is acting; the one acting looks at the board and their cards
   for (let i = 1; i < NUM_SEATS; i++){ const p = people[i]; if (!p) continue; const tgt = p.tgt || (p.tgt = V3()); if (G.turn === i) tgt.set(0, FELT_Y, 0).lerp(holePos(i, 0), .5 + .5 * Math.sin(t * .8 + i)); else if (G.turn === 0) tgt.copy(eye); else if (G.turn > 0 && people[G.turn]) people[G.turn].bones.Head.getWorldPosition(tgt); else if (boardHold > 0 || G.showdown) tgt.set(0, FELT_Y, 0); else tgt.set(Math.sin(t * .13 + i * 2) * 1.2, 1.1, Math.cos(t * .17 + i) * .8); p.lookAt(tgt); p.update(dt); }
-  updateFlights(dt); film.uniforms.uT.value = t % 10; film.uniforms.uFade.value = Math.min(1, film.uniforms.uFade.value + dt * .9); if (draw){ placeLabels(); composer.render(dt); }
+  updateFlights(dt); film.uniforms.uT.value = t % 10; film.uniforms.uFade.value = Math.min(1, film.uniforms.uFade.value + dt * .9); if (draw){ placeLabels(); lampSpot.shadow.needsUpdate = (tickNo++ & 1) === 0; composer.render(dt); }
 }
 /* If the machine can't hold a smooth picture, trade sharpness first, then shadows and glow. */
 let slow = 0, frames = 0;
-function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 34 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 70 && quality.level < 4){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.25); if (quality.level === 2) quality.dpr = 1; if (quality.level === 3){ bloom.enabled = false; lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } if (quality.level === 4) quality.dpr = .75; frame(); } }
+function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 40 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 45 && quality.level < 3){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.15); if (quality.level === 2) quality.dpr = Math.min(quality.dpr, 1); if (quality.level === 3){ lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } frame(); } }
 function loop(){ const d = clock.getDelta(); step(Math.min(.05, d)); watch(d); requestAnimationFrame(loop); }
 
 /* =====================================================================  CONTROLS  */
@@ -270,15 +284,27 @@ $('btnHalf').onclick = () => { const p = E.human(), c = G.currentBet - p.bet; E.
 $('btnPot').onclick = () => { const p = E.human(), c = G.currentBet - p.bet; E.setRaise(G.currentBet + E.potTotal() + c); };
 document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey || !E.isWaitingForYou()) return; const k = e.key.toLowerCase(); if (k === 'f') $('btnFold').click(); if (k === 'c' || k === 'k') $('btnCheck').click(); if (k === 'r' || k === 'b') $('btnRaise').click(); });
 $('btnSound').onclick = () => { sfx.init(); if (started) sfx.train(); $('btnSound').textContent = sfx.toggle() ? 'Sound off' : 'Sound on'; };
+/* pick a card design; the choice is remembered on this device */
+let cardStyle = STYLES[0].id; try { cardStyle = localStorage.getItem('no-limit-cards') || cardStyle; } catch (e) {}
+function chooseCards(id){
+  cardStyle = id; setCardStyle(id); try { localStorage.setItem('no-limit-cards', id); } catch (e) {}
+  document.querySelectorAll('#cardList button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id)); plates.forEach(p => { const rv = p.querySelector('.rv'); if (rv) delete rv.dataset.k; }); render();
+}
+function buildCardPicker(){
+  for (const st of STYLES){ const b = document.createElement('button'), row = document.createElement('div'); b.dataset.id = st.id; for (const c of [{r: 13, s: 1}, {r: 10, s: 0}, {r: 7, s: 2}, {r: 14, s: 3}]) row.appendChild(faceCanvas(c, st)); b.append(row, st.name); b.onclick = () => chooseCards(st.id); $('cardList').appendChild(b); }
+  SHINE.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${s.name}`; b.onclick = () => { shine = i; try { localStorage.setItem('no-limit-shine', i); } catch (e) {} mark(); render(); }; $('shineList').appendChild(b); });
+  const mark = () => [...$('shineList').children].forEach((b, i) => b.setAttribute('aria-pressed', i === shine)); mark(); chooseCards(cardStyle);
+}
+$('btnCards').onclick = () => { $('cardPicker').hidden = !$('cardPicker').hidden; }; $('btnCardsDone').onclick = () => { $('cardPicker').hidden = true; };
 $('btnStart').onclick = e => { sfx.init(); punch(e.currentTarget.closest('.bigticket')); sfx.train(); setTimeout(() => sfx.horn(), 500); setTimeout(() => { $('startOverlay').classList.remove('show'); document.body.classList.add('playing'); started = true; setRoof(); frame(); E.gameLoop(); }, 480); };
 
 /* =====================================================================  ALL ABOARD  */
 E.initPlayers(); drawHud();
 try {
-  await buildWorld(p => { $('bar').style.width = p * 100 + '%'; }); frame(); camPos.copy(shots.title.pos); camLook.copy(shots.title.look); fovNow = shots.title.fov; render();
-  log('Welcome aboard.'); window.__gridReady = true; $('loadMsg').hidden = true; $('btnStart').disabled = false; $('btnStart').textContent = 'Board the train';
+  await buildWorld(p => { $('bar').style.width = p * 100 + '%'; }); frame(); camPos.copy(shots.title.pos); camLook.copy(shots.title.look); fovNow = shots.title.fov; buildCardPicker(); render();
+  log('Welcome aboard.'); $('edition').textContent = 'Edition ' + EDITION; window.__gridReady = true; $('loadMsg').hidden = true; $('edition').hidden = false; $('btnStart').disabled = false; $('btnStart').textContent = 'Board the train';
   if (params.has('still')){ window.__step = step; window.__set = f => f(); window.ready = 1; } else loop();
 } catch (e) { console.error(e); $('loadMsg').textContent = 'The train could not load. Check your connection and reload the page.'; }
 // exposed for tinkering in the browser console, as before
 window.__poker = {G, eval5: E.eval5, bestHand: E.bestHand, handName: E.handName, shuffle: E.shuffle, freshShuffledDeck: E.freshShuffledDeck, secureRandomInt: E.secureRandomInt, estimateEquity: E.estimateEquity};
-if (params.has('still')) Object.assign(window.__poker, {people, camera, scene, shots, renderer, render, frame, T, room, lampSpot, fills, bounce, THREE, setJourney(j){ journey = journeyT = j; }, begin(){ started = true; setRoof(); $('startOverlay').classList.remove('show'); document.body.classList.add('playing'); frame(); }, cut(n){ camPos.copy(shots[n].pos); camLook.copy(shots[n].look); fovNow = shots[n].fov; }});
+if (params.has('still')) Object.assign(window.__poker, {quality, people, camera, scene, shots, renderer, render, frame, T, room, lampSpot, fills, bounce, THREE, setJourney(j){ journey = journeyT = j; }, begin(){ started = true; setRoof(); $('startOverlay').classList.remove('show'); document.body.classList.add('playing'); frame(); }, cut(n){ camPos.copy(shots[n].pos); camLook.copy(shots[n].look); fovNow = shots[n].fov; }});
