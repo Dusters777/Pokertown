@@ -14,7 +14,7 @@ function suitPath(x, s, cx, cy, size, flip){
 }
 function rr(x, X, Y, w, h, r){ x.beginPath(); x.roundRect(X, Y, w, h, r); }
 let court = null;
-export async function loadCourts(){ court = new Image(); court.src = ASSETS + 'cards/courts.webp'; await court.decode(); }
+export async function loadCourts(){ court = new Image(); court.crossOrigin = 'anonymous'; court.src = ASSETS + 'cards/courts.webp'; await court.decode(); }
 
 export function faceCanvas(card){
   const [c, x] = cnv(W, H), red = card.s === 1 || card.s === 2, col = red ? RED : INK, rank = RANK[card.r] || String(card.r);

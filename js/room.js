@@ -12,14 +12,14 @@ export async function loadTextures(){
 export async function loadRoom(T, K){
   const gltf = await new GLTFLoader().loadAsync(ASSETS + 'room.glb'), g = new THREE.Group(); g.add(gltf.scene);
   const lit = {lightMap: T.light, lightMapIntensity: K}, V = k => new THREE.Vector2(k, k);
-  const wood = (map, r, extra = {}) => new THREE.MeshPhysicalMaterial({map, normalMap: T.walnutN, normalScale: V(.22), roughness: r, clearcoat: .4, clearcoatRoughness: .2, envMapIntensity: .45, side: THREE.DoubleSide, ...lit, ...extra});
+  const wood = (map, r, extra = {}) => new THREE.MeshStandardMaterial({map, normalMap: T.walnutN, normalScale: V(.18), roughness: r * .8, envMapIntensity: .75, side: THREE.DoubleSide, ...lit, ...extra});
   const M = {
     walnut: wood(retile(T.walnut, 1.1), .42), walnutH: wood(retile(T.walnut, 1.1), .42), burl: wood(retile(T.burl, 1.35), .34, {normalScale: V(.1)}),
     brass: new THREE.MeshStandardMaterial({color: 0xb58a45, metalness: .92, roughness: .28, envMapIntensity: 1.3, ...lit}),
     gilt: new THREE.MeshStandardMaterial({color: 0xa9813f, metalness: .8, roughness: .42, envMapIntensity: 1.1, ...lit}),
     carpet: new THREE.MeshStandardMaterial({map: retile(T.carpet, 1.25), roughness: 1, envMapIntensity: .2, ...lit}),
     cream: new THREE.MeshStandardMaterial({color: 0xc9b48f, roughness: .85, envMapIntensity: .25, ...lit}),
-    velvet: new THREE.MeshPhysicalMaterial({color: 0x1d4a3a, roughness: 1, normalMap: retile(T.velvetN, 6), normalScale: V(.5), sheen: 1, sheenRoughness: .38, sheenColor: new THREE.Color(0x3f7d63), envMapIntensity: .3, ...lit}),
+    velvet: new THREE.MeshStandardMaterial({color: 0x24584a, roughness: 1, normalMap: retile(T.velvetN, 6), normalScale: V(.5), envMapIntensity: .4, ...lit}),
     shade: new THREE.MeshBasicMaterial({color: new THREE.Color(1.0, .66, .34).multiplyScalar(1.75), side: THREE.DoubleSide}),
     opal: new THREE.MeshBasicMaterial({color: new THREE.Color(1.0, .74, .46).multiplyScalar(1.6)}),
     frost: new THREE.MeshPhysicalMaterial({color: 0x8d9a92, roughness: .55, clearcoat: 1, clearcoatRoughness: .4, emissive: 0x33402f, emissiveIntensity: .5}),

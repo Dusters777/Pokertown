@@ -18,6 +18,7 @@ import { Scenery } from './scenery.js';
 import { loadMoves, loadPerson, Person } from './people.js';
 import { sfx } from './sound.js';
 
+const EDITION = 4;      // shown on the start screen, so you can tell which version you have loaded
 export const $ = id => document.getElementById(id);
 export const fmt = n => n.toLocaleString('en-US');
 const { G, NUM_SEATS } = E;
@@ -35,15 +36,15 @@ const coarse = matchMedia('(pointer:coarse)').matches, canvas = $('gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'}); }
 catch (e) { $('loadMsg').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser settings, then reload.'; throw e; }
-const quality = {dpr: Math.min(devicePixelRatio, coarse ? 1.6 : 1.75), level: 0};
+const quality = {dpr: Math.min(devicePixelRatio, 1.4), level: 0};
 renderer.setPixelRatio(quality.dpr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; env.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050302);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .08, 60);
 
 /* =====================================================================  LIGHT  */
-const LAMP_Y = 1.86, lampSpot = new THREE.SpotLight(0xffe0b8, 6.2, 4.2, 1.08, .7, 1.15);
-lampSpot.castShadow = true; lampSpot.shadow.mapSize.setScalar(coarse ? 1024 : 2048); lampSpot.shadow.bias = -.0004; lampSpot.shadow.normalBias = .012; lampSpot.shadow.radius = 4; lampSpot.shadow.camera.near = .25; lampSpot.shadow.camera.far = 3.4;
+const LAMP_Y = 1.86, lampSpot = new THREE.SpotLight(0xffe0b8, 3.1, 4.2, 1.08, .8, .6);
+lampSpot.castShadow = true; lampSpot.shadow.autoUpdate = false; lampSpot.shadow.mapSize.setScalar(coarse ? 1024 : 1536); lampSpot.shadow.bias = -.0004; lampSpot.shadow.normalBias = .012; lampSpot.shadow.radius = 4; lampSpot.shadow.camera.near = .25; lampSpot.shadow.camera.far = 3.4;
 const bounce = new THREE.HemisphereLight(0x9a8068, 0xb39a72, 1.0); scene.add(bounce);                         // lamplight coming back up off the table
 const fills = [[-1.9, 1.62, -1.0, 1.5], [1.9, 1.62, -1.0, 1.5], [0, 1.9, 1.9, 1.9]].map(([x, y, z, k]) => { const l = new THREE.PointLight(0xffcc9a, k, 5, 1.6); l.position.set(x, y, z); l.userData.k = k; return l; });
 const outside = new THREE.DirectionalLight(0x8fa8e0, .5); const sweep = new THREE.PointLight(0xffa850, 0, 7, 1.4);
@@ -58,7 +59,7 @@ function setLayout(){
   const m = PORTRAIT() ? 'p' : 'l'; if (m === mode) return false; mode = m; const p = m === 'p';
   Object.assign(L, p
     ? {textZ: -.29, boardZ: .03, boardS: 2.55, boardGap: .172, pot: V3(0, 0, .285), deck: V3(.15, 0, -.52), muck: V3(-.15, 0, -.52), bet0: V3(0, 0, .52), stack0: V3(.31, 0, .80), btn0: V3(-.31, 0, .82), holeZ: 1.00, holeS: 2.5, holeGap: .172, oppS: 1.75, chipS: 1.5}
-    : {textZ: -.315, boardZ: -.035, boardS: 2.25, boardGap: .150, pot: V3(0, 0, .175), deck: V3(.53, 0, .13), muck: V3(-.53, 0, .13), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
+    : {textZ: -.345, boardZ: -.035, boardS: 2.75, boardGap: .180, pot: V3(0, 0, .19), deck: V3(.60, 0, .16), muck: V3(-.60, 0, .16), bet0: V3(0, 0, .35), stack0: V3(.33, 0, .50), btn0: V3(-.27, 0, .53), holeZ: .665, holeS: 1.95, holeGap: .131, oppS: 1.5, chipS: 1.12});
   const {A, B} = tableSize(p);
   seats = SEATS[m].map(d => { const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); const P = V3(A * c, 0, B * s), n = V3(-c / A, 0, -s / B).normalize(), ctr = P.clone().negate().normalize(); n.lerp(ctr, .45).normalize(); return {P, n, r: V3(-n.z, 0, n.x), yaw: Math.atan2(-n.x, -n.z)}; });
   if (tableGroup){ scene.remove(tableGroup); tableGroup.traverse(o => o.geometry?.dispose()); }
@@ -110,7 +111,7 @@ function buildButton(){ const [c, x] = (() => { const c = document.createElement
 
 /* =====================================================================  PICTURE  */
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, {type: THREE.HalfFloatType, samples: 4}));
-composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .26, .7, 1.12); composer.addPass(bloom); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .22, .6, 2.2); composer.addPass(bloom); composer.addPass(new OutputPass());
 const film = new ShaderPass({uniforms: {tDiffuse: {value: null}, uT: {value: 0}, uFade: {value: 0}}, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform float uT,uFade; float h(vec2 p){ p=fract(p*vec2(443.897,441.423)); p+=dot(p,p.yx+19.19); return fract((p.x+p.y)*p.x); }
   void main(){ vec3 c=texture2D(tDiffuse,v).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(c,c*vec3(.93,1.0,1.06)+vec3(.0,.004,.010),(1.-smoothstep(0.,.35,l))*.6); c=mix(vec3(l),c,1.06); vec2 q=v-.5; c*=1.-dot(q,q)*.62; c+=(h(v+fract(uT))-.5)*.030*(1.-l*.6); gl_FragColor=vec4(c*uFade,1.); }`}); composer.addPass(film);
@@ -124,7 +125,7 @@ function fit(dir, pts, box, fov, start){
   let lo = .5, hi = 14; for (let n = 0; n < 18; n++){ const m = (lo + hi) / 2; place(m) ? hi = m : lo = m; } place(hi); return {look: look.clone(), pos: look.clone().addScaledVector(dir, hi), fov};
 }
 function frame(){
-  const w = innerWidth, h = innerHeight, a = w / h; camera.aspect = a; renderer.setPixelRatio(quality.dpr); renderer.setSize(w, h, false); composer.setPixelRatio(quality.dpr); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
+  const w = innerWidth, h = innerHeight, a = w / h; camera.aspect = a; renderer.setPixelRatio(quality.dpr); renderer.setSize(w, h, false); composer.setPixelRatio(quality.dpr); composer.setSize(w, h); bloom.setSize(w * .6, h * .6);          // the glow is a blur, so a small one looks the same
   if (setLayout()) render();
   const dock = $('dock').getBoundingClientRect(), short = h < 520 && a > .9; headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
   const {A, B} = tableSize(mode === 'p'), rail = [], heads = []; for (let k = 0; k < 40; k++){ const t = k / 40 * Math.PI * 2; rail.push(V3(A * Math.cos(t), RAIL_Y, B * Math.sin(t))); } for (let i = 1; i < NUM_SEATS; i++) heads.push(seats[i].P.clone().addScaledVector(seats[i].n, -.1).setY(1.46));
@@ -236,7 +237,7 @@ function placeLabels(){
 }
 
 /* =====================================================================  LOOP  */
-let time = 0, speed = 0; const clock = new THREE.Clock(), eye = V3(), lookC = V3();
+let time = 0, speed = 0, tickNo = 0; const clock = new THREE.Clock(), eye = V3(), lookC = V3();
 function step(dt, draw = true){
   time += dt; const t = time;
   // the train: gathering speed, swaying, the lamp following a beat behind
@@ -252,11 +253,11 @@ function step(dt, draw = true){
   const a = 1 - Math.exp(-dt * 7.5), b = 1 - Math.exp(-dt * 7); cardObjs.forEach(g => { if (!g.visible) return; const u = g.userData; u.base.lerp(u.tPos, a); g.position.copy(u.base); g.position.y += Math.min(.10, u.base.distanceTo(u.tPos) * .24); g.quaternion.slerp(u.tQuat, b); g.scale.setScalar(g.scale.x + (u.tScale - g.scale.x) * a); }); if (btnD) btnD.position.lerp(btnD.userData.t, 1 - Math.exp(-dt * 4));
   // people watch whoever is acting; the one acting looks at the board and their cards
   for (let i = 1; i < NUM_SEATS; i++){ const p = people[i]; if (!p) continue; const tgt = p.tgt || (p.tgt = V3()); if (G.turn === i) tgt.set(0, FELT_Y, 0).lerp(holePos(i, 0), .5 + .5 * Math.sin(t * .8 + i)); else if (G.turn === 0) tgt.copy(eye); else if (G.turn > 0 && people[G.turn]) people[G.turn].bones.Head.getWorldPosition(tgt); else if (boardHold > 0 || G.showdown) tgt.set(0, FELT_Y, 0); else tgt.set(Math.sin(t * .13 + i * 2) * 1.2, 1.1, Math.cos(t * .17 + i) * .8); p.lookAt(tgt); p.update(dt); }
-  updateFlights(dt); film.uniforms.uT.value = t % 10; film.uniforms.uFade.value = Math.min(1, film.uniforms.uFade.value + dt * .9); if (draw){ placeLabels(); composer.render(dt); }
+  updateFlights(dt); film.uniforms.uT.value = t % 10; film.uniforms.uFade.value = Math.min(1, film.uniforms.uFade.value + dt * .9); if (draw){ placeLabels(); lampSpot.shadow.needsUpdate = (tickNo++ & 1) === 0; composer.render(dt); }
 }
 /* If the machine can't hold a smooth picture, trade sharpness first, then shadows and glow. */
 let slow = 0, frames = 0;
-function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 34 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 70 && quality.level < 4){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.25); if (quality.level === 2) quality.dpr = 1; if (quality.level === 3){ bloom.enabled = false; lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } if (quality.level === 4) quality.dpr = .75; frame(); } }
+function watch(dt){ if (!started || document.hidden || frames++ < 60) return; slow += (dt > 1 / 40 ? 1 : -1.5); slow = Math.max(0, slow); if (slow > 45 && quality.level < 4){ slow = 0; frames = 0; quality.level++; if (quality.level === 1) quality.dpr = Math.min(quality.dpr, 1.15); if (quality.level === 2) quality.dpr = Math.min(quality.dpr, .9); if (quality.level === 3){ bloom.enabled = false; lampSpot.shadow.mapSize.setScalar(1024); lampSpot.shadow.map?.dispose(); lampSpot.shadow.map = null; } if (quality.level === 4) quality.dpr = .75; frame(); } }
 function loop(){ const d = clock.getDelta(); step(Math.min(.05, d)); watch(d); requestAnimationFrame(loop); }
 
 /* =====================================================================  CONTROLS  */
@@ -276,9 +277,9 @@ $('btnStart').onclick = e => { sfx.init(); punch(e.currentTarget.closest('.bigti
 E.initPlayers(); drawHud();
 try {
   await buildWorld(p => { $('bar').style.width = p * 100 + '%'; }); frame(); camPos.copy(shots.title.pos); camLook.copy(shots.title.look); fovNow = shots.title.fov; render();
-  log('Welcome aboard.'); window.__gridReady = true; $('loadMsg').hidden = true; $('btnStart').disabled = false; $('btnStart').textContent = 'Board the train';
+  log('Welcome aboard.'); $('edition').textContent = 'Edition ' + EDITION; window.__gridReady = true; $('loadMsg').hidden = true; $('edition').hidden = false; $('btnStart').disabled = false; $('btnStart').textContent = 'Board the train';
   if (params.has('still')){ window.__step = step; window.__set = f => f(); window.ready = 1; } else loop();
 } catch (e) { console.error(e); $('loadMsg').textContent = 'The train could not load. Check your connection and reload the page.'; }
 // exposed for tinkering in the browser console, as before
 window.__poker = {G, eval5: E.eval5, bestHand: E.bestHand, handName: E.handName, shuffle: E.shuffle, freshShuffledDeck: E.freshShuffledDeck, secureRandomInt: E.secureRandomInt, estimateEquity: E.estimateEquity};
-if (params.has('still')) Object.assign(window.__poker, {people, camera, scene, shots, renderer, render, frame, T, room, lampSpot, fills, bounce, THREE, setJourney(j){ journey = journeyT = j; }, begin(){ started = true; setRoof(); $('startOverlay').classList.remove('show'); document.body.classList.add('playing'); frame(); }, cut(n){ camPos.copy(shots[n].pos); camLook.copy(shots[n].look); fovNow = shots[n].fov; }});
+if (params.has('still')) Object.assign(window.__poker, {quality, people, camera, scene, shots, renderer, render, frame, T, room, lampSpot, fills, bounce, THREE, setJourney(j){ journey = journeyT = j; }, begin(){ started = true; setRoof(); $('startOverlay').classList.remove('show'); document.body.classList.add('playing'); frame(); }, cut(n){ camPos.copy(shots[n].pos); camLook.copy(shots[n].look); fovNow = shots[n].fov; }});
